@@ -1,0 +1,155 @@
+// UI 侧对 VPN 扩展的启停封装。
+//
+import { vpnExtension } from '@kit.NetworkKit'
+import { Want } from '@kit.AbilityKit'
+import { deviceInfo } from '@kit.BasicServicesKit'
+import { storageUtils } from './StorageUtils'
+
+const BUNDLE_NAME = 'com.arkmesh.client'
+const ABILITY_NAME = 'ArkMeshVpnAbility'
+
+const RESTART_DELAY_MS = 2000
+
+export class TunnelStartError extends Error {
+}
+
+export class TunnelControl {
+  static defaultMachineName(): string {
+    const raw: string = deviceInfo.marketName !== '' ? deviceInfo.marketName : deviceInfo.productModel
+    let out: string = ''
+    for (let i = 0; i < raw.length; i++) {
+      const c: string = raw.charAt(i).toLowerCase()
+      if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+        out += c
+      } else if (c === ' ' || c === '-' || c === '_') {
+        out += '-'
+      }
+    }
+    while (out.startsWith('-')) {
+      out = out.substring(1)
+    }
+    while (out.endsWith('-')) {
+      out = out.substring(0, out.length - 1)
+    }
+    return out !== '' ? out : 'arkmesh-device'
+  }
+
+  static machineName(): string {
+    let stored: string = storageUtils.getString('machineName', '')
+    if (stored === '' || stored === 'harmony-device' || stored === 'arkmesh-harmony') {
+      stored = TunnelControl.defaultMachineName()
+      storageUtils.setString('machineName', stored)
+      storageUtils.flush()
+    }
+    return stored
+  }
+
+  // 出口节点 IP, 空串表示不经过出口节点。
+  static exitNodeIP(): string {
+    const ip = storageUtils.getString('exitNodeIP', '')
+    if (ip !== '') {
+      return ip
+    }
+    const legacy = storageUtils.getString('exitNode', '')
+    if (legacy !== '') {
+      storageUtils.setString('exitNodeIP', legacy)
+      storageUtils.delete('exitNode')
+      storageUtils.flush()
+      return legacy
+    }
+    return ''
+  }
+
+  static exitNodeName(): string {
+    return storageUtils.getString('exitNodeName', '')
+  }
+
+  static setExitNode(ip: string, name: string): void {
+    storageUtils.setString('exitNodeIP', ip)
+    storageUtils.setString('exitNodeName', name)
+    storageUtils.flush()
+  }
+
+  // 从 https://host[:port]/path 里取出 host。
+  static extractHost(url: string): string {
+    let s = url.trim()
+    const scheme = s.indexOf('://')
+    if (scheme >= 0) {
+      s = s.substring(scheme + 3)
+    }
+    const slash = s.indexOf('/')
+    if (slash >= 0) {
+      s = s.substring(0, slash)
+    }
+    const colon = s.lastIndexOf(':')
+    if (colon > 0) {
+      s = s.substring(0, colon)
+    }
+    return s
+  }
+
+  static isPlausibleHost(host: string): boolean {
+    if (host === '' || host.length > 253) {
+      return false
+    }
+    for (let i = 0; i < host.length; i++) {
+      const c = host.charCodeAt(i)
+      const isAlnum = (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A)
+      const isPunct = c === 0x2D || c === 0x2E || c === 0x5F || c === 0x3A || c === 0x5B || c === 0x5D
+      if (!isAlnum && !isPunct) {
+        return false
+      }
+    }
+    return true
+  }
+
+  //
+  //
+  static async start(): Promise<void> {
+    const serverUrl = storageUtils.getString('serverUrl', '')
+    const authKey = storageUtils.getString('authKey', '')
+    if (serverUrl === '' || authKey === '') {
+      throw new TunnelStartError('请先在设置里填写控制面地址和预授权密钥')
+    }
+    const host = TunnelControl.extractHost(serverUrl)
+    if (!TunnelControl.isPlausibleHost(host)) {
+      throw new TunnelStartError('控制面地址格式不对: 只接受 ASCII 域名或 IP(如 headscale.example.com)')
+    }
+    try {
+      await TunnelControl.stop()
+    } catch (err) {
+      console.warn('[TunnelControl] stop 失败(继续启动): ' + JSON.stringify(err))
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, RESTART_DELAY_MS))
+
+    const want: Want = {
+      bundleName: BUNDLE_NAME,
+      abilityName: ABILITY_NAME,
+      parameters: {
+        serverUrl: serverUrl,
+        authKey: authKey,
+        // 设备名称在设置页可改, 改完下次连接生效(headscale 里会跟着改名)
+        hostname: TunnelControl.machineName(),
+        exitNode: TunnelControl.exitNodeIP(),
+        goTunnel: 1
+      }
+    }
+    try {
+      return await vpnExtension.startVpnExtensionAbility(want)
+    } catch (err) {
+      throw new Error('启动扩展异常: ' + JSON.stringify(err))
+    }
+  }
+
+  static stop(): Promise<void> {
+    const want: Want = {
+      bundleName: BUNDLE_NAME,
+      abilityName: ABILITY_NAME
+    }
+    try {
+      return vpnExtension.stopVpnExtensionAbility(want)
+    } catch (err) {
+      return Promise.reject(new Error('停止扩展异常: ' + JSON.stringify(err)))
+    }
+  }
+}
