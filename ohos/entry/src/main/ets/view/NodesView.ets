@@ -12,6 +12,8 @@ import { Card, SectionHead, InlineAction, StatusDot, EmptyState } from '../commo
 import { Palette, Type, Space, Radius, Size, Icon, Tone, toneColor } from '../common/Theme'
 import { copyText } from '../common/Clipboard'
 
+const BUSY_TIMEOUT_MS = 120000
+
 interface MergedPeer {
   name: string
   online: boolean
@@ -129,6 +131,10 @@ export struct NodesView {
   @State busy: boolean = false
   @State searchQuery: string = ''
   private busyTimerId: number = -1
+  private busyDeadline: number = 0
+  private busySawRestart: boolean = false
+  private lastCoreState: string = ''
+  private lastCoreError: string = ''
   private store: TunnelStatusStore | null = null
 
   aboutToAppear() {
@@ -139,6 +145,8 @@ export struct NodesView {
 
   aboutToDisappear() {
     this.stopBusyPoll()
+    this.busy = false
+    this.busySawRestart = false
   }
 
   onTabVisible() {
@@ -173,7 +181,19 @@ export struct NodesView {
       return
     }
     const snap: TunnelSnapshot | null = store.read()
-    if (snap === null || snap.core.state !== 'up') {
+    if (snap === null) {
+      this.lastCoreState = ''
+      this.lastCoreError = ''
+      this.tunnelUp = false
+      this.peers = []
+      this.pathPings = []
+      this.exitOptions = []
+      this.activeExit = ''
+      return
+    }
+    this.lastCoreState = snap.core.state
+    this.lastCoreError = snap.core.error !== undefined ? snap.core.error : ''
+    if (snap.core.state !== 'up') {
       this.tunnelUp = false
       this.peers = []
       this.pathPings = []
@@ -257,13 +277,40 @@ export struct NodesView {
     return n
   }
 
-  // 切换出口节点后隧道要重连十几秒, 这段时间临时轮询快照看它起来没有;
-  // 平时不轮询, 列表靠进 Tab 和手动刷新更新。
   private startBusyPoll() {
     this.stopBusyPoll()
     this.busyTimerId = setInterval(() => {
-      this.refresh()
+      this.busyTick()
     }, 3000)
+  }
+
+  private busyTick() {
+    this.refresh()
+    const st = this.lastCoreState
+    if (st !== 'up') {
+      this.busySawRestart = true
+    }
+    if (st === 'failed') {
+      this.finishBusy(this.lastCoreError !== '' ? this.lastCoreError : '隧道重连失败')
+    } else if (st === 'up' && this.busySawRestart) {
+      this.finishBusy('')
+    } else if (Date.now() > this.busyDeadline) {
+      this.finishBusy('隧道重连超时, 请点刷新或回概览查看状态')
+    }
+  }
+
+  private finishBusy(errMsg: string) {
+    this.stopBusyPoll()
+    this.busy = false
+    this.busySawRestart = false
+    this.refresh()
+    if (errMsg === '') {
+      this.toast(this.chosenIP === ''
+        ? '已取消出口节点, 隧道已重连'
+        : `已切换到 ${this.chosenName !== '' ? this.chosenName : this.chosenIP}`)
+    } else {
+      this.toast(errMsg)
+    }
   }
 
   private stopBusyPoll() {
@@ -287,20 +334,19 @@ export struct NodesView {
     }
 
     this.busy = true
+    this.busySawRestart = false
+    this.busyDeadline = Date.now() + BUSY_TIMEOUT_MS
     this.startBusyPoll()
     this.toast(ip === '' ? '正在取消出口节点, 隧道重连中' : `正在切换到 ${name !== '' ? name : ip}, 隧道重连中`)
     TunnelControl.start()
       .then(() => {
-        console.info(`[Nodes] 隧道已按出口节点 ${ip !== '' ? ip : '(无)'} 重启`)
+        // 扩展已拉起, 但注册还没完; 何时收尾交给 busyTick 看快照状态决定。
+        console.info(`[Nodes] 扩展已按出口节点 ${ip !== '' ? ip : '(无)'} 重新拉起, 等待注册完成`)
       })
       .catch((e: Error) => {
-        this.toast('重启隧道失败: ' + e.message)
+        // 扩展进程都没拉起来, 不必再等轮询。
+        this.finishBusy('重启隧道失败: ' + e.message)
         console.error('[Nodes] 重启隧道失败: ' + e.message)
-      })
-      .finally(() => {
-        this.stopBusyPoll()
-        this.refresh()
-        this.busy = false
       })
   }
 
