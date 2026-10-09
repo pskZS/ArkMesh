@@ -14,8 +14,9 @@ import { Palette, Type, Space, Radius, Size, Icon, Tone, toneIcon } from '../com
 import { copyText } from '../common/Clipboard'
 import { requestDiagnostics } from '../common/UiBus'
 
-// dlopen Go 核心, 慢的时候要好几秒, 这期间读到的还是上一轮的旧快照。
-const START_GRACE_MS = 20000
+const START_GRACE_MS = 60000
+
+const STALE_FLIP_HITS = 2
 
 @Component
 export struct HomeView {
@@ -32,6 +33,7 @@ export struct HomeView {
   @State authKey: string = ''
   private statusTimerId: number = -1
   private pendingStartAt: number = 0
+  private staleHits: number = 0
   private store: TunnelStatusStore | null = null
 
   aboutToAppear() {
@@ -151,20 +153,26 @@ export struct HomeView {
     }
     const snap: TunnelSnapshot | null = store.read()
     if (snap === null) {
+      this.staleHits = 0
       this.showNoTunnel('未连接')
       return
     }
     // stopped 是扩展 onDestroy 亲手写的最后一句话, 不参与过期判定 —— 否则正常断开
     if (snap.core.state === 'stopped') {
+      this.staleHits = 0
       this.showNoTunnel('已断开')
       return
     }
-    // 快照过期说明扩展进程已经不在了(被系统回收或崩溃), 这时绝不能继续显示"已连接"。
     if (Date.now() - snap.updatedAt > SNAPSHOT_STALE_MS) {
+      this.staleHits++
+      if (this.staleHits < STALE_FLIP_HITS) {
+        return
+      }
       this.showNoTunnel('隧道已停止')
       return
     }
 
+    this.staleHits = 0
     this.pendingStartAt = 0
     const core: GoCoreStatus = snap.core
     if (core.state === 'up') {
@@ -201,17 +209,33 @@ export struct HomeView {
       this.statusDetail = core.error !== undefined && core.error !== '' ? core.error : '隧道未能建立'
       return
     }
-    // idle / starting / reattaching: 扩展已经起来了但隧道还没就绪
+    // boot / idle / starting / reattaching: 扩展已经起来了但隧道还没就绪
     this.status = ArkMeshStatus.CONNECTING
+    if (core.state === 'boot') {
+      // 扩展进程活着, Go 核心还在 dlopen + 运行时初始化
+      this.statusMessage = '正在加载核心'
+      this.statusDetail = '首次安装后这一趟最慢, 请稍候'
+      return
+    }
     this.statusMessage = core.state === 'reattaching' ? '正在重建隧道' : '正在连接'
     this.statusDetail = '扩展进程已就绪, 等待隧道建立'
   }
 
   private showNoTunnel(msg: string): void {
-    if (this.pendingStartAt !== 0 && Date.now() - this.pendingStartAt < START_GRACE_MS) {
-      this.status = ArkMeshStatus.CONNECTING
-      this.statusMessage = '正在启动隧道'
-      this.statusDetail = '正在拉起后台扩展进程'
+    if (this.pendingStartAt !== 0) {
+      const waited: number = Date.now() - this.pendingStartAt
+      if (waited < START_GRACE_MS) {
+        this.status = ArkMeshStatus.CONNECTING
+        this.statusMessage = '正在启动隧道'
+        this.statusDetail = '正在拉起后台扩展进程'
+        return
+      }
+      const secs: number = Math.round(waited / 1000)
+      this.pendingStartAt = 0
+      this.status = ArkMeshStatus.ERROR
+      this.statusMessage = '连接失败'
+      this.statusDetail = `后台隧道进程 ${secs}s 内没有响应, 这次没能拉起。请再点一次连接; ` +
+        '若反复如此, 先看诊断里"核心/网络检测"两项'
       return
     }
     this.status = ArkMeshStatus.DISCONNECTED

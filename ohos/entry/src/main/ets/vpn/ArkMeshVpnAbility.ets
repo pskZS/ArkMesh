@@ -386,7 +386,9 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       return
     }
     this.statusStore = new TunnelStatusStore(dir)
-    this.publishStatus()
+    const boot: GoCoreStatus = { state: 'boot' }
+    this.statusStore.write(boot)
+    console.info('[GoTunnel] boot 快照已落盘, 状态定时器启动')
     if (this.statusTimer === -1) {
       this.statusTimer = setInterval(() => this.publishStatus(), 2000)
     }
@@ -403,12 +405,13 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     } catch (err) {
       return
     }
+    store.write(st)
     this.handleDnsProbeRequest(st)
     if (this.lastDnsProbe !== '') {
       st.dnsProbe = this.lastDnsProbe
       st.dnsProbeSeq = this.lastDnsProbeSeq
+      store.write(st)
     }
-    store.write(st)
   }
 
   private handleDnsProbeRequest(st: GoCoreStatus): void {
@@ -434,6 +437,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
   }
 
   private runAutoDnsProbe(): void {
+    this.publishStatus()
     const result: string = arkmeshNative.coreDnsProbe('', 3000)
     this.lastDnsProbe = result
     this.lastDnsProbeSeq = 0

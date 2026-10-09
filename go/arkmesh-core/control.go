@@ -379,7 +379,7 @@ func controlStatusJSON() string {
 	}
 
 	if srv != nil && state == "up" {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		if lc, err := srv.LocalClient(); err == nil {
 			if st, err := lc.Status(ctx); err == nil {
@@ -625,7 +625,7 @@ func controlDnsProbe(name string, timeout time.Duration) string {
 		timeout = 3 * time.Second
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	lc, err := srv.LocalClient()
 	if err != nil {
