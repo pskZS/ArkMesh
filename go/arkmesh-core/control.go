@@ -43,6 +43,8 @@ type controlStatus struct {
 	PathPings []pingOutcome `json:"pathPings,omitempty"`
 	Health    []string      `json:"health,omitempty"`
 	Error     string        `json:"error,omitempty"`
+	FailKind  string        `json:"failKind,omitempty"`
+	AuthURL   string        `json:"authUrl,omitempty"`
 	ElapsedMS int64         `json:"elapsedMs"`
 	Logs      []string      `json:"logs,omitempty"`
 }
@@ -145,7 +147,7 @@ func controlUp(controlURL, authKey, hostname, stateDir, exitNode string) error {
 	ctlMu.Unlock()
 
 	coreLog("启动 tsnet: control=%s host=%s dir=%s authKey=%s exitNode=%s",
-		controlURL, hostname, stateDir, maskSecret(authKey), orNone(exitNode))
+		maskURL(controlURL), hostname, stateDir, maskSecret(authKey), orNone(exitNode))
 	coreLog("GOMAXPROCS=%d NumCPU=%d GODEBUG=%q",
 		runtime.GOMAXPROCS(0), runtime.NumCPU(), os.Getenv("GODEBUG"))
 
@@ -378,12 +380,14 @@ func controlStatusJSON() string {
 		out.ElapsedMS = time.Since(started).Milliseconds()
 	}
 
-	if srv != nil && state == "up" {
+	if srv != nil && (state == "up" || state == "starting") {
+		//
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		if lc, err := srv.LocalClient(); err == nil {
 			if st, err := lc.Status(ctx); err == nil {
 				out.Backend = st.BackendState
+				out.AuthURL = st.AuthURL
 				out.MagicDNS = st.MagicDNSSuffix
 				out.Health = st.Health
 				out.Peers = len(st.Peer)
@@ -419,13 +423,15 @@ func controlStatusJSON() string {
 						out.NodeIPs = append(out.NodeIPs, ip.String())
 					}
 				}
-			} else {
+			} else if state == "up" {
 				out.Error = "Status: " + err.Error()
 			}
-		} else {
+		} else if state == "up" {
 			out.Error = "LocalClient: " + err.Error()
 		}
 	}
+
+	out.FailKind = classifyFailure(state, errMsg, out.Backend, logs)
 
 	b, err := json.Marshal(&out)
 	if err != nil {
@@ -759,4 +765,81 @@ func maskSecret(s string) string {
 		return "***"
 	}
 	return s[:4] + "***" + s[len(s)-4:]
+}
+
+//
+func maskURL(raw string) string {
+	i := strings.Index(raw, "://")
+	if i < 0 {
+		return raw
+	}
+	rest := raw[i+3:]
+	authority := rest
+	if cut := strings.IndexAny(authority, "/?#"); cut >= 0 {
+		authority = authority[:cut]
+	}
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return raw
+	}
+	return raw[:i+3] + "***@" + rest[at+1:]
+}
+
+func containsAny(lower string, needles ...string) bool {
+	for _, n := range needles {
+		if strings.Contains(lower, n) {
+			return true
+		}
+	}
+	return false
+}
+
+//
+func classifyFailure(state, errText, backend string, logs []string) string {
+	if state != "failed" {
+		return ""
+	}
+	switch {
+	case backend == "NeedsLogin":
+		return "needs_login"
+	case strings.HasPrefix(errText, "tun: "):
+		return "tun"
+	case strings.Contains(errText, "出口节点"):
+		return "exit_node"
+	}
+	if kind := failureKindOf(errText); kind != "" && kind != "timeout" {
+		return kind
+	}
+	for i := len(logs) - 1; i >= 0 && i >= len(logs)-25; i-- {
+		if kind := failureKindOf(logs[i]); kind != "" && kind != "timeout" {
+			return kind
+		}
+	}
+	if failureKindOf(errText) == "timeout" {
+		return "timeout"
+	}
+	return "unknown"
+}
+
+func failureKindOf(text string) string {
+	lower := strings.ToLower(text)
+	switch {
+	case containsAny(lower, "authkey", "auth key", "preauth", "node key", "unauthorized",
+		"invalid key", "key expired", "auth expired", "expired key",
+		"401 unauthorized", "403 forbidden", "status 401", "status 403"):
+		return "auth_rejected"
+	case containsAny(lower, "not found", "status 404", "404 page"):
+		return "wrong_endpoint"
+	case containsAny(lower, "no such host", "server misbehaving", "nodename nor servname",
+		"dns", "resolve"):
+		return "dns"
+	case containsAny(lower, "x509", "certificate", "tls", "ssl"):
+		return "tls"
+	case containsAny(lower, "connection refused", "network is unreachable", "no route to host",
+		"connection reset", "broken pipe", "i/o timeout", "no such device or address"):
+		return "unreachable"
+	case containsAny(lower, "deadline exceeded", "timeout"):
+		return "timeout"
+	}
+	return ""
 }

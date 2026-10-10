@@ -47,6 +47,11 @@ export interface GoCoreStatus {
   dnsProbe?: string
   dnsProbeSeq?: number
   error?: string
+  failKind?: string
+  authUrl?: string
+  health?: string[]
+  logs?: string[]
+  elapsedMs?: number
 }
 
 // UI -> 扩展进程的 MagicDNS 探针请求。name 为空表示让 Go 自动挑目标。

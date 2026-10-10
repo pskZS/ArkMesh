@@ -193,14 +193,14 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
         return
       }
       console.info(`[GoTunnel] 第1步 无 TUN 注册已启动 exitNode=${exitNode !== '' ? exitNode : '(无)'}`)
-      const st1 = await this.pollGoCore('注册', 90000)
+      const st1 = await this.pollGoCore('注册', 105000)
       if (st1 === null) {
         return
       }
       const nodeIPs: string[] = st1.nodeIPs !== undefined ? st1.nodeIPs : []
       if (nodeIPs.length === 0) {
         console.error('[GoTunnel] FAIL 控制面已连上但没拿到 nodeIPs')
-        this.publishFailure('控制面已连上但未分配到 mesh IP')
+        this.publishFailure(ArkMeshVpnAbility.hintForKind('no_ip', ''), 'no_ip', st1)
         return
       }
       const magicDns: string = st1.magicDNSSuffix !== undefined ? st1.magicDNSSuffix : ''
@@ -213,7 +213,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       const fd: number = await this.vpnConnection.create(cfg)
       if (fd < 0) {
         console.error(`[GoTunnel] FAIL 创建 VPN 失败 fd=${fd}`)
-        this.publishFailure(`创建 VPN 通道失败 fd=${fd}`)
+        this.publishFailure(`${ArkMeshVpnAbility.hintForKind('vpn_create', '')} (fd=${fd})`, 'vpn_create', st1)
         return
       }
       this.tunnelFd = fd
@@ -225,11 +225,11 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       const rc2 = arkmeshNative.coreAttachTun(fd, cfg.mtu)
       if (rc2 !== '') {
         console.error(`[GoTunnel] FAIL coreAttachTun: ${rc2}`)
-        this.publishFailure(`挂载 TUN 失败: ${rc2}`)
+        this.publishFailure(`挂载 TUN 失败: ${rc2}`, 'tun', st1)
         return
       }
       console.info('[GoTunnel] 第3步 带 TUN 重建 tsnet 已受理')
-      const st2 = await this.pollGoCore('重建', 90000)
+      const st2 = await this.pollGoCore('重建', 105000)
       if (st2 === null) {
         return
       }
@@ -261,8 +261,10 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     }
   }
 
+  //
   private async pollGoCore(label: string, timeoutMs: number): Promise<GoCoreStatus | null> {
     const deadline = Date.now() + timeoutMs
+    let last: GoCoreStatus | null = null
     while (Date.now() < deadline) {
       await new Promise<void>((resolve) => setTimeout(resolve, 2000))
       const raw = arkmeshNative.coreControlStatus()
@@ -272,45 +274,73 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       } catch (err) {
         const e = err as BusinessError
         console.error(`[GoTunnel] ${label} status 解析失败(${e.message}): ${raw}`)
-        this.publishFailure(`${label}状态解析失败: ${e.message}`)
+        this.publishFailure(`${label}状态解析失败: ${e.message}`, 'unknown', null)
         return null
       }
+      last = st
       if (st.state === 'up') {
         return st
       }
       if (st.state === 'failed') {
-        const rawErr: string = st.error !== undefined && st.error !== '' ? st.error : '(无 error 字段)'
-        console.error(`[GoTunnel] FAIL ${label}失败: ${rawErr}`)
-        this.publishFailure(ArkMeshVpnAbility.describeFailure(rawErr))
+        const rawErr: string = st.error !== undefined && st.error !== '' ? st.error : '(Go 未给出 error)'
+        const kind: string = st.failKind !== undefined && st.failKind !== '' ? st.failKind : 'unknown'
+        console.error(`[GoTunnel] FAIL ${label}失败 kind=${kind}: ${rawErr}`)
+        this.publishFailure(ArkMeshVpnAbility.hintForKind(kind, rawErr), kind, st)
         return null
       }
-      console.info(`[GoTunnel] ${label}中... state=${st.state}`)
+      if (st.backendState === 'NeedsLogin') {
+        console.warn('[GoTunnel] FAIL 控制面要求交互式登录(NeedsLogin)')
+        this.publishFailure(ArkMeshVpnAbility.hintForKind('needs_login', ''), 'needs_login', st)
+        return null
+      }
+      const went: number = st.elapsedMs !== undefined ? Math.round(st.elapsedMs / 1000) : 0
+      const backend: string = st.backendState !== undefined ? st.backendState : '?'
+      console.info(`[GoTunnel] ${label}中... state=${st.state} backend=${backend} ${went}s`)
     }
-    console.error(`[GoTunnel] FAIL ${label} ${timeoutMs}ms 超时仍未就绪`)
-    this.publishFailure(`${label}超时(${Math.round(timeoutMs / 1000)}s 未就绪), 请检查网络后重试`)
+    const secs: number = Math.round(timeoutMs / 1000)
+    let lastErr: string = '(Go 未给出 error)'
+    let kind: string = 'timeout'
+    if (last !== null) {
+      if (last.error !== undefined && last.error !== '') {
+        lastErr = last.error
+      }
+      if (last.failKind !== undefined && last.failKind !== '') {
+        kind = last.failKind
+      }
+    }
+    console.error(`[GoTunnel] FAIL ${label} ${timeoutMs}ms 超时仍未就绪 kind=${kind} last=${lastErr}`)
+    this.publishFailure(`${label}在 ${secs}s 内没有完成: ${ArkMeshVpnAbility.hintForKind(kind, lastErr)}`,
+      kind, last)
     return null
   }
 
-  // 把 Go 侧的原始报错翻译成用户能看懂的中文提示, 原始信息截断后附在后面,
-  private static describeFailure(raw: string): string {
-    const lower = raw.toLowerCase()
-    let hint = ''
-    if (lower.includes('authkey') || lower.includes('preauth') || lower.includes('401')
-      || lower.includes('403') || lower.includes('unauthorized') || lower.includes('invalid key')) {
-      hint = '预授权密钥无效或已过期, 请在设置中更换新密钥'
-    } else if (lower.includes('no such host') || lower.includes('server misbehaving')) {
-      hint = '服务器域名解析失败, 请检查控制面地址是否写错'
-    } else if (lower.includes('connection refused')) {
-      hint = '服务器拒绝连接, 请检查控制面地址和端口'
-    } else if (lower.includes('x509') || lower.includes('certificate') || lower.includes('tls')) {
-      hint = 'TLS 证书校验失败, 请检查服务器证书配置'
-    } else if (lower.includes('timeout') || lower.includes('unreachable')) {
-      hint = '网络连接超时或不可达, 请检查当前网络能否访问服务器'
-    } else if (lower.includes('404')) {
-      hint = '地址可访问但不是 Headscale 服务, 请检查 URL 路径'
+  private static hintForKind(kind: string, raw: string): string {
+    switch (kind) {
+      case 'needs_login':
+        return '这台服务器要求先在浏览器里完成登录, 本应用还未接入该流程; 请在服务端改用预认证密钥注册'
+      case 'auth_rejected':
+        return '预授权密钥被服务器拒绝(无效、已过期或已用尽), 请在服务端重新生成一把'
+      case 'dns':
+        return '控制面地址解析失败, 请检查域名是否写错, 以及这台设备当前网络能否访问它'
+      case 'tls':
+        return 'TLS 证书校验未通过, 请检查服务端证书配置(自签证书需要设备侧信任)'
+      case 'unreachable':
+        return '连不上这台服务器, 请确认地址、端口, 以及防火墙是否放行了 443'
+      case 'wrong_endpoint':
+        return '地址能通但返回"未找到", 请确认填的是 Headscale 的控制面地址而不是别的站点'
+      case 'exit_node':
+        return '隧道已连上, 但出口节点没有生效; 可先不选出口节点连一次, 再检查服务端对该节点的出口审批'
+      case 'tun':
+        return 'VPN 通道挂载失败, 请重新点一次连接; 反复如此请重启设备'
+      case 'no_ip':
+        return '服务器连上了但没有分配到 mesh 地址, 请检查服务端设备数量上限与 ACL'
+      case 'vpn_create':
+        return '系统没有批准建立 VPN 通道, 请在弹窗中选择允许'
+      case 'timeout':
+        return '注册没有在规定时间内完成, 多半是这台设备到服务器的链路太慢, 可先看诊断里的网络检测'
+      default:
+        return raw !== '' ? raw : '隧道未能建立'
     }
-    const brief: string = raw.length > 120 ? raw.substring(0, 120) + '…' : raw
-    return hint !== '' ? `${hint} (${brief})` : `连接失败: ${brief}`
   }
 
   private async awaitPeers(timeoutMs: number): Promise<GoCoreStatus> {
@@ -444,13 +474,27 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     console.info(`[GoTunnel] MagicDNS 探针(自动): ${result}`)
   }
 
-  private publishFailure(msg: string): void {
+  //
+  // from 是失败当时从 Go 拿到的最后一轮状态: 把它的 logs/health/耗时/后端状态原样带进
+  private publishFailure(msg: string, kind: string = 'unknown', from: GoCoreStatus | null = null): void {
     this.stopStatusWriter()
     const store = this.statusStore
     if (store === null) {
       return
     }
-    const failed: GoCoreStatus = { state: 'failed', error: msg }
+    const failed: GoCoreStatus = { state: 'failed', error: msg, failKind: kind }
+    if (from !== null) {
+      failed.backendState = from.backendState
+      failed.health = from.health
+      failed.elapsedMs = from.elapsedMs
+      failed.authUrl = from.authUrl
+      const logs: string[] = from.logs !== undefined ? from.logs.slice(0) : []
+      const rawErr: string = from.error !== undefined ? from.error : ''
+      if (rawErr !== '' && rawErr !== msg) {
+        logs.unshift(`Go 原始报错: ${rawErr}`)
+      }
+      failed.logs = logs
+    }
     store.write(failed)
   }
 

@@ -24,6 +24,9 @@ export struct HomeView {
   @State status: ArkMeshStatus = ArkMeshStatus.DISCONNECTED
   @State statusMessage: string = '未连接'
   @State statusDetail: string = ''
+  @State failDetail: string = ''
+  @State failExpanded: boolean = false
+  @State loginUrl: string = ''
   @State meshIP: string = ''
   @State dnsName: string = ''
   @State onlineCount: number = 0
@@ -72,6 +75,9 @@ export struct HomeView {
     this.status = ArkMeshStatus.CONNECTING
     this.statusMessage = '正在连接'
     this.statusDetail = '正在与服务器握手, 通常需要十几秒'
+    this.failDetail = ''
+    this.failExpanded = false
+    this.loginUrl = ''
     this.pendingStartAt = Date.now()
     TunnelControl.start()
       .then(() => {
@@ -168,7 +174,9 @@ export struct HomeView {
       if (this.staleHits < STALE_FLIP_HITS) {
         return
       }
-      this.showNoTunnel('隧道已停止')
+      const goneSecs: number = Math.round((Date.now() - snap.updatedAt) / 1000)
+      this.showNoTunnel('隧道已停止',
+        `后台隧道进程 ${goneSecs}s 没有再更新状态, 通常是被系统回收了; 重新点连接即可恢复`)
       return
     }
 
@@ -179,6 +187,9 @@ export struct HomeView {
       this.status = ArkMeshStatus.CONNECTED
       this.statusMessage = '已连接'
       this.statusDetail = '流量已进入你的私有网络'
+      this.failDetail = ''
+      this.failExpanded = false
+      this.loginUrl = ''
       const ips: string[] = core.nodeIPs !== undefined ? core.nodeIPs : []
       this.meshIP = ips.length > 0 ? ips[0] : ''
       const rawName: string = core.dnsName !== undefined ? core.dnsName : ''
@@ -204,24 +215,68 @@ export struct HomeView {
       return
     }
     if (core.state === 'failed') {
+      const kind: string = core.failKind !== undefined ? core.failKind : 'unknown'
       this.status = ArkMeshStatus.ERROR
-      this.statusMessage = '连接失败'
+      this.statusMessage = kind === 'needs_login' ? '需要完成登录' : '连接失败'
       this.statusDetail = core.error !== undefined && core.error !== '' ? core.error : '隧道未能建立'
+      this.loginUrl = kind === 'needs_login' && core.authUrl !== undefined ? core.authUrl : ''
+      this.failDetail = this.describeAttempt(core)
       return
     }
-    // boot / idle / starting / reattaching: 扩展已经起来了但隧道还没就绪
+
     this.status = ArkMeshStatus.CONNECTING
+    const ms: number = core.elapsedMs !== undefined ? core.elapsedMs : 0
+    const waited: string = ms > 1500 ? `已用 ${Math.round(ms / 1000)}s` : ''
     if (core.state === 'boot') {
       // 扩展进程活着, Go 核心还在 dlopen + 运行时初始化
       this.statusMessage = '正在加载核心'
       this.statusDetail = '首次安装后这一趟最慢, 请稍候'
       return
     }
-    this.statusMessage = core.state === 'reattaching' ? '正在重建隧道' : '正在连接'
+    if (core.state === 'starting') {
+      const backend: string = core.backendState !== undefined ? core.backendState : ''
+      this.statusMessage = '正在注册设备'
+      if (waited !== '' && backend !== '') {
+        this.statusDetail = `与服务器握手中, 服务端状态 ${backend}, ${waited}`
+      } else if (waited !== '') {
+        this.statusDetail = `正在与服务器握手, ${waited}`
+      } else {
+        this.statusDetail = '正在与服务器握手, 通常需要十几秒'
+      }
+      return
+    }
+    if (core.state === 'reattaching') {
+      this.statusMessage = '正在重建隧道'
+      this.statusDetail = waited !== '' ? `把设备流量接进隧道, ${waited}` : '把设备流量接进隧道'
+      return
+    }
+    this.statusMessage = '正在启动'
     this.statusDetail = '扩展进程已就绪, 等待隧道建立'
   }
 
-  private showNoTunnel(msg: string): void {
+  // 一键复制交回来的东西。
+  private describeAttempt(core: GoCoreStatus): string {
+    const lines: string[] = []
+    const ms: number = core.elapsedMs !== undefined ? core.elapsedMs : 0
+    const backend: string = core.backendState !== undefined ? core.backendState : '(未知)'
+    const kind: string = core.failKind !== undefined ? core.failKind : 'unknown'
+    lines.push(`后端状态=${backend} 用时=${Math.round(ms / 1000)}s 失败种类=${kind}`)
+    const health: string[] = core.health !== undefined ? core.health : []
+    for (const h of health) {
+      lines.push(`健康告警: ${h}`)
+    }
+    const logs: string[] = core.logs !== undefined ? core.logs : []
+    if (logs.length > 0) {
+      const from: number = logs.length > 12 ? logs.length - 12 : 0
+      lines.push(`--- 核心日志(共 ${logs.length} 行, 显示最后 ${logs.length - from} 行) ---`)
+      for (let i = from; i < logs.length; i++) {
+        lines.push(logs[i])
+      }
+    }
+    return lines.join('\n')
+  }
+
+  private showNoTunnel(msg: string, reason: string = ''): void {
     if (this.pendingStartAt !== 0) {
       const waited: number = Date.now() - this.pendingStartAt
       if (waited < START_GRACE_MS) {
@@ -236,11 +291,16 @@ export struct HomeView {
       this.statusMessage = '连接失败'
       this.statusDetail = `后台隧道进程 ${secs}s 内没有响应, 这次没能拉起。请再点一次连接; ` +
         '若反复如此, 先看诊断里"核心/网络检测"两项'
+      this.failDetail = ''
+      this.loginUrl = ''
       return
     }
     this.status = ArkMeshStatus.DISCONNECTED
     this.statusMessage = msg
-    this.statusDetail = '连接后可以访问私有网络里的其他设备'
+    this.statusDetail = reason !== '' ? reason : '连接后可以访问私有网络里的其他设备'
+    this.failDetail = ''
+    this.failExpanded = false
+    this.loginUrl = ''
     this.meshIP = ''
     this.dnsName = ''
     this.onlineCount = 0
@@ -374,11 +434,13 @@ export struct HomeView {
                 .fontSize(Size.iconAction)
                 .fontColor([Palette.danger])
               Column({ space: Space.xxs }) {
-                Text('连接没有成功')
+                Text(this.loginUrl !== '' ? '这台服务器要求浏览器登录' : '连接没有成功')
                   .fontSize(Type.body)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(Palette.textPrimary)
-                Text('先跑一遍诊断, 能分清是地址填错了、网络不通, 还是核心没跑起来。')
+                Text(this.loginUrl !== ''
+                  ? '把登录链接复制到任意浏览器里完成登录, 再回到本页看状态。'
+                  : '先跑一遍诊断, 能分清是地址填错了、网络不通, 还是核心没跑起来。')
                   .fontSize(Type.caption)
                   .fontColor(Palette.textSecondary)
                   .lineHeight(Type.captionLine)
@@ -389,6 +451,15 @@ export struct HomeView {
             .width('100%')
             .alignItems(VerticalAlign.Top)
 
+            if (this.loginUrl !== '') {
+              ActionButton({
+                label: '复制登录链接',
+                variant: ButtonVariant.Primary,
+                symbol: Icon.copy,
+                action: (): void => this.copy(this.loginUrl, '登录链接')
+              })
+            }
+
             ActionButton({
               label: '查看诊断',
               variant: ButtonVariant.Neutral,
@@ -398,6 +469,40 @@ export struct HomeView {
                 this.activeTab = 2
               }
             })
+
+            if (this.failDetail !== '') {
+              Row({ space: Space.xs }) {
+                Text(this.failExpanded ? '收起失败细节' : '查看失败细节')
+                  .fontSize(Type.caption)
+                  .fontColor(Palette.accentText)
+                  .onClick(() => {
+                    this.failExpanded = !this.failExpanded
+                  })
+                SymbolGlyph(this.failExpanded ? Icon.eyeSlash : Icon.eye)
+                  .fontSize(Size.iconInline)
+                  .fontColor([toneIcon(Tone.Accent)])
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.Center)
+
+              if (this.failExpanded) {
+                Column({ space: Space.xs }) {
+                  Text(this.failDetail)
+                    .fontSize(Type.micro)
+                    .fontColor(Palette.textSecondary)
+                    .fontFamily('monospace')
+                    .width('100%')
+                    .copyOption(CopyOptions.LocalDevice)
+                  ActionButton({
+                    label: '复制细节',
+                    variant: ButtonVariant.Neutral,
+                    symbol: Icon.copy,
+                    action: (): void => this.copy(this.failDetail, '失败细节')
+                  })
+                }
+                .width('100%')
+              }
+            }
           }
         }
 
