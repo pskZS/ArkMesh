@@ -10,7 +10,7 @@ import {
   HEART_STALE_MS
 } from '../core/TunnelStatusStore'
 import { TunnelControl } from '../core/TunnelControl'
-import { textOf } from '../common/Locale'
+import { textOf, tr } from '../common/Locale'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { Card, SectionHead, ActionButton, KeyValueRow, StatusDot, ButtonVariant } from '../common/Components'
 import { Palette, Type, Space, Radius, Size, Icon, Tone, toneIcon } from '../common/Theme'
@@ -300,17 +300,17 @@ export struct HomeView {
     const lines: string[] = []
     const ms: number = core.elapsedMs !== undefined ? core.elapsedMs : 0
     const backend: string = core.backendState !== undefined && core.backendState !== ''
-      ? core.backendState : this.tr($r('app.string.home_unknown'))
+      ? core.backendState : tr($r('app.string.home_unknown'))
     const kind: string = core.failKind !== undefined ? core.failKind : 'unknown'
-    lines.push(this.tr($r('app.string.home_attempt_summary', backend, Math.round(ms / 1000), kind)))
+    lines.push(tr($r('app.string.home_attempt_summary', backend, Math.round(ms / 1000), kind)))
     const health: string[] = core.health !== undefined ? core.health : []
     for (const h of health) {
-      lines.push(this.tr($r('app.string.home_health_line', h)))
+      lines.push(tr($r('app.string.home_health_line', h)))
     }
     const logs: string[] = core.logs !== undefined ? core.logs : []
     if (logs.length > 0) {
       const from: number = logs.length > 12 ? logs.length - 12 : 0
-      lines.push(this.tr($r('app.string.home_logs_head', logs.length, logs.length - from)))
+      lines.push(tr($r('app.string.home_logs_head', logs.length, logs.length - from)))
       for (let i = from; i < logs.length; i++) {
         lines.push(logs[i])
       }
@@ -318,9 +318,6 @@ export struct HomeView {
     return lines.join('\n')
   }
 
-  private tr(value: ResourceStr): string {
-    return textOf(this.getUIContext().getHostContext(), value)
-  }
 
   private describeEventTrail(): string {
     const store = this.statusStore()
@@ -333,7 +330,7 @@ export struct HomeView {
     }
     const from: number = events.length > 8 ? events.length - 8 : 0
     const tail: string[] = events.slice(from)
-    return `${this.tr($r('app.string.home_trail_head', tail.length))}\n${tail.join('\n')}`
+    return `${tr($r('app.string.home_trail_head', tail.length))}\n${tail.join('\n')}`
   }
 
   private wantsConnection(): boolean {
@@ -341,7 +338,7 @@ export struct HomeView {
   }
 
   private autoReconnect(reason: ResourceStr): void {
-    const reasonText: string = this.tr(reason)
+    const reasonText: string = tr(reason)
     if (this.reconnectTries >= MAX_AUTO_RECONNECT) {
       this.status = ArkMeshStatus.ERROR
       this.statusMessage = $r('app.string.home_reconnect_exhausted')
@@ -430,9 +427,9 @@ export struct HomeView {
     if (this.loginUrl !== '') {
       return $r('app.string.home_login_title')
     }
-    const message: string = this.tr(this.statusMessage)
-    if (message === this.tr($r('app.string.home_reconnect_exhausted'))
-      || message === this.tr($r('app.string.home_auto_reconnect_failed'))) {
+    const message: string = tr(this.statusMessage)
+    if (message === tr($r('app.string.home_reconnect_exhausted'))
+      || message === tr($r('app.string.home_auto_reconnect_failed'))) {
       return $r('app.string.home_reconnect_failed_title')
     }
     return $r('app.string.home_failed_title')
@@ -459,7 +456,7 @@ export struct HomeView {
       return
     }
     copyText(value)
-      .then(() => this.toast($r('app.string.home_copied', this.tr(what))))
+      .then(() => this.toast($r('app.string.home_copied', tr(what))))
       .catch((e: Error) => this.toast($r('app.string.home_copy_failed', e.message)))
   }
 

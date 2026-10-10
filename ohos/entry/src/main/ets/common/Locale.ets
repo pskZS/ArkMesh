@@ -27,6 +27,16 @@ export function textOf(context: common.BaseContext | undefined, value: ResourceS
   }
 }
 
+let appContext: common.Context | undefined = undefined
+
+export function bindLocaleContext(context: common.Context): void {
+  appContext = context
+}
+
+export function tr(value: ResourceStr): string {
+  return textOf(appContext, value)
+}
+
 export class LocaleManager {
   static applySaved(): void {
     LocaleManager.write(LocaleManager.saved())
