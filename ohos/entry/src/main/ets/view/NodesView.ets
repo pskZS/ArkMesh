@@ -130,6 +130,8 @@ export struct NodesView {
   @State chosenName: string = ''
   @State busy: boolean = false
   @State searchQuery: string = ''
+  @State dataAgeSec: number = 0
+  private pollTimerId: number = -1
   private busyTimerId: number = -1
   private busyDeadline: number = 0
   private busySawRestart: boolean = false
@@ -141,10 +143,12 @@ export struct NodesView {
     this.chosenIP = TunnelControl.exitNodeIP()
     this.chosenName = TunnelControl.exitNodeName()
     this.refresh()
+    this.startPoll()
   }
 
   aboutToDisappear() {
     this.stopBusyPoll()
+    this.stopPoll()
     this.busy = false
     this.busySawRestart = false
   }
@@ -154,6 +158,27 @@ export struct NodesView {
       this.refresh()
       this.chosenIP = TunnelControl.exitNodeIP()
       this.chosenName = TunnelControl.exitNodeName()
+      this.startPoll()
+    } else {
+      // 离开这一页就停定时器: 概览页自己管自己的状态轮询, 两边不必同时读文件。
+      this.stopPoll()
+    }
+  }
+
+  // 与扩展写快照同频(2s)读一次本地小文件, 让在线状态和延迟真的在动。
+  private startPoll(): void {
+    if (this.pollTimerId !== -1) {
+      return
+    }
+    this.pollTimerId = setInterval(() => {
+      this.refresh()
+    }, 2000)
+  }
+
+  private stopPoll(): void {
+    if (this.pollTimerId !== -1) {
+      clearInterval(this.pollTimerId)
+      this.pollTimerId = -1
     }
   }
 
@@ -175,7 +200,7 @@ export struct NodesView {
     return this.store
   }
 
-  refresh() {
+  refresh(fromUser: boolean = false) {
     const store = this.statusStore()
     if (store === null) {
       return
@@ -185,6 +210,7 @@ export struct NodesView {
       this.lastCoreState = ''
       this.lastCoreError = ''
       this.tunnelUp = false
+      this.dataAgeSec = 0
       this.peers = []
       this.pathPings = []
       this.exitOptions = []
@@ -193,6 +219,7 @@ export struct NodesView {
     }
     this.lastCoreState = snap.core.state
     this.lastCoreError = snap.core.error !== undefined ? snap.core.error : ''
+    this.dataAgeSec = Math.round((Date.now() - snap.updatedAt) / 1000)
     if (snap.core.state !== 'up') {
       this.tunnelUp = false
       this.peers = []
@@ -207,6 +234,9 @@ export struct NodesView {
     this.pathPings = core.pathPings !== undefined ? core.pathPings : []
     this.exitOptions = core.exitNodes !== undefined ? core.exitNodes : []
     this.activeExit = core.exitNode !== undefined ? core.exitNode : ''
+    if (fromUser) {
+      this.toast(this.peers.length > 0 ? `已更新, ${this.peers.length} 个节点` : '已更新, 网络里还没有其他节点')
+    }
   }
 
   private pathText(m: MergedPeer): string {
@@ -373,16 +403,24 @@ export struct NodesView {
       Column({ space: Space.lg }) {
         // 顶栏
         Row() {
-          Text('节点')
-            .fontSize(Type.title)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(Palette.textPrimary)
-            .layoutWeight(1)
+          Column({ space: Space.xxs }) {
+            Text('节点')
+              .fontSize(Type.title)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(Palette.textPrimary)
+            if (this.tunnelUp) {
+              Text(`自动刷新中 · 数据 ${this.dataAgeSec}s 前`)
+                .fontSize(Type.micro)
+                .fontColor(this.dataAgeSec > 8 ? Palette.warn : Palette.textTertiary)
+            }
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
           InlineAction({
             label: '刷新',
             symbol: Icon.refresh,
             busy: this.busy,
-            action: (): void => this.refresh()
+            action: (): void => this.refresh(true)
           })
         }
         .width('100%')

@@ -37,6 +37,14 @@ export struct SettingsView {
   @State diagStage: string = ''
   @State diagBusy: boolean = false
   @State diagExpanded: boolean = false
+  // 文案与过期标记都放 @State: build 里只读字段, 不调方法(ArkUI 对方法内部的
+  // 状态读取不一定记依赖, 见 ArkUI 响应式陷阱)。
+  @State diagAtMs: number = 0
+  @State diagRunText: string = ''
+  @State diagIsStale: boolean = false
+  private diagAgeSec: number = 0
+  private diagClockId: number = -1
+  private probeSuppressed: boolean = false
 
   @Prop @Watch('onTabVisible') tabVisible: boolean = false
   @State dnsProbeName: string = ''
@@ -69,6 +77,7 @@ export struct SettingsView {
 
   aboutToDisappear() {
     this.stopProbePoll()
+    this.stopDiagClock()
   }
 
   onTabVisible() {
@@ -100,6 +109,10 @@ export struct SettingsView {
   }
 
   private loadLatestProbe(): void {
+    // 用户刚清除过结果, 就不要把上次自动探针的结果再捞回来。
+    if (this.probeSuppressed) {
+      return
+    }
     const store = this.statusStore()
     if (store === null) {
       return
@@ -117,6 +130,7 @@ export struct SettingsView {
 
   // 发起一次针对指定名字的隧道内解析测试。留空则让 Go 自动挑目标。
   runDnsProbe(): void {
+    this.probeSuppressed = false
     const store = this.statusStore()
     if (store === null) {
       this.dnsProbeResult = '无法访问状态文件'
@@ -131,6 +145,7 @@ export struct SettingsView {
     store.writeDnsProbeRequest(this.dnsProbeName.trim(), this.probeSeq)
     this.dnsProbePending = true
     this.dnsProbeResult = '测试中...(隧道内注入查询, 最多几秒)'
+    this.markDiagRun()
     this.pollProbeResult(0)
   }
 
@@ -221,6 +236,67 @@ export struct SettingsView {
     return ''
   }
 
+  // 记下"这次诊断是什么时候跑的", 并让年龄开始走动。
+  private markDiagRun(): void {
+    this.diagAtMs = Date.now()
+    this.diagAgeSec = 0
+    this.refreshDiagAgeText()
+    this.startDiagClock()
+  }
+
+  // 时间戳与"是否过期"都在状态里, build 只负责显示。
+  private refreshDiagAgeText(): void {
+    if (this.diagAtMs === 0) {
+      this.diagRunText = ''
+      this.diagIsStale = false
+      return
+    }
+    const d: Date = new Date(this.diagAtMs)
+    const hh: string = d.getHours().toString().padStart(2, '0')
+    const mm: string = d.getMinutes().toString().padStart(2, '0')
+    const ss: string = d.getSeconds().toString().padStart(2, '0')
+    const ago: string = this.diagAgeSec < 60 ? '刚刚' : `${Math.round(this.diagAgeSec / 60)} 分钟前`
+    this.diagRunText = `最近运行 ${hh}:${mm}:${ss} · ${ago}`
+    this.diagIsStale = this.diagAgeSec > 300
+  }
+
+  // 只在结果还摊在界面上时走这个 5s 定时器, 清空或离开页面就停。
+  private startDiagClock(): void {
+    if (this.diagClockId !== -1) {
+      return
+    }
+    this.diagClockId = setInterval(() => {
+      if (this.diagAtMs === 0) {
+        this.stopDiagClock()
+        return
+      }
+      this.diagAgeSec = Math.round((Date.now() - this.diagAtMs) / 1000)
+      this.refreshDiagAgeText()
+    }, 5000)
+  }
+
+  private stopDiagClock(): void {
+    if (this.diagClockId !== -1) {
+      clearInterval(this.diagClockId)
+      this.diagClockId = -1
+    }
+  }
+
+  private clearDiag(): void {
+    this.coreResult = ''
+    this.netResult = ''
+    this.ifResult = ''
+    this.controlResult = ''
+    this.dnsProbeResult = ''
+    // 连接时自动跑的那次探针结果存在扩展进程的快照里, 切回这一页会被重新捞出来。
+    this.probeSuppressed = true
+    this.diagAtMs = 0
+    this.diagAgeSec = 0
+    this.refreshDiagAgeText()
+    this.stopDiagClock()
+    this.toast('诊断结果已清除')
+  }
+
   async runDiagnostics() {
     if (this.diagBusy) {
       return
@@ -262,6 +338,7 @@ export struct SettingsView {
     } finally {
       this.diagStage = ''
       this.diagBusy = false
+      this.markDiagRun()
     }
   }
 
@@ -276,8 +353,10 @@ export struct SettingsView {
     const host = TunnelControl.extractHost(this.serverUrl)
     if (host === '' || !TunnelControl.isPlausibleHost(host)) {
       this.controlResult = '控制面 FAIL: 服务器地址格式不对, 只接受 ASCII 域名或 IP'
+      this.markDiagRun()
       return
     }
+    this.markDiagRun()
     try {
       const want: Want = {
         bundleName: 'com.arkmesh.client',
@@ -490,6 +569,28 @@ export struct SettingsView {
               disabled: this.diagBusy,
               action: (): void => this.startControlTest()
             })
+
+            if (this.diagRunText !== '') {
+              Row() {
+                Text(this.diagRunText)
+                  .fontSize(Type.micro)
+                  .fontColor(this.diagIsStale ? Palette.warn : Palette.textTertiary)
+                  .layoutWeight(1)
+                InlineAction({
+                  label: '清除结果',
+                  symbol: Icon.trash,
+                  action: (): void => this.clearDiag()
+                })
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+            }
+            if (this.diagIsStale) {
+              Text('结果已超过 5 分钟。换网络或改配置之后请重新运行, 别拿旧结论判断现在的状况。')
+                .fontSize(Type.micro)
+                .fontColor(Palette.warn)
+                .width('100%')
+            }
 
             if (this.diagBusy) {
               Row({ space: Space.sm }) {
