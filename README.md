@@ -1,6 +1,6 @@
 # ArkMesh
 
-**HarmonyOS NEXT 上的 Tailscale 客户端，支持连接自建 Headscale 服务器**
+**HarmonyOS NEXT 上的开源 Mesh VPN 客户端，兼容 Headscale（Tailscale 协议的自建服务端）**
 
 [中文](#中文说明) | [English](#english)
 
@@ -10,21 +10,24 @@
 
 ### 项目简介
 
-ArkMesh 是一款专为 HarmonyOS NEXT 设计的开源 VPN 客户端，支持连接您自建的 [Headscale](https://github.com/headscale-devs/headscale) 服务器，让您轻松构建跨设备的私有网络。
+ArkMesh 是一款专为 HarmonyOS NEXT 设计的开源 VPN 客户端，连接您自建的 [Headscale](https://github.com/juanfont/headscale) 服务器，让手机、平板与电脑组成同一个私有网络。
 
-基于 Tailscale 协议生态，采用 WireGuard 数据面 + Noise 控制面架构，在鸿蒙平台上实现了完整的 Mesh VPN 能力。
+它复用 Tailscale 开源客户端库（`tailscale.com`）提供的协议实现——WireGuard 数据面 + Noise 控制面（TS2021），因此能与 Headscale 及其他兼容该协议的控制服务器互操作。ArkMesh 本身是独立项目，与 Tailscale Inc. 无隶属、赞助或背书关系（详见[商标声明](#商标与免责)）。
+
+> 当前版本注册设备需要服务端下发的**预认证密钥**；浏览器交互式登录（无需预认证密钥，且可接入他人运营的网络）在开发路线上，尚未可用。
 
 ### 功能特性
 
-- **自建服务器** — 连接任意 Headscale 服务器，数据不经过第三方
-- **WireGuard 隧道** — 军事级别的加密通信协议
-- **Noise 控制面** — 与 Headscale 服务器之间的安全注册与密钥协商
-- **STUN / NAT 穿透** — 自动发现公网端点，P2P 直连更高效
+- **自建服务器** — 连接您自建的 Headscale 服务器，服务端地址、密钥与节点策略都由您掌控
+- **WireGuard 隧道** — 端到端加密；无法直连时按服务端下发的 DERP 配置中继转发，中继只见到加密包
+- **Noise 控制面（TS2021）** — 与 Headscale 之间的注册与密钥协商，要求服务端支持 capver ≥ 113
+- **STUN / NAT 穿透** — 自动探测公网端点，优先建立 P2P 直连
 - **节点管理** — 实时查看网络中所有设备的在线状态与连接信息
-- **预认证密钥** — 支持 Auth Key 快速注册新设备，无需人工确认
-- **Exit Node** — 支持将流量通过指定节点路由
+- **预认证密钥** — 用 Auth Key 快速注册新设备，无需服务端人工确认
+- **Exit Node** — 支持将流量经指定节点路由出站
 - **后台保活** — VPN 连接持久化，切换应用不断线
 - **多设备适配** — 支持手机、平板、2in1 设备
+- **零遥测** — 不内置统计、广告或崩溃上报 SDK；日志只写本机
 
 ### 截图
 
@@ -74,9 +77,17 @@ ArkMesh 是一款专为 HarmonyOS NEXT 设计的开源 VPN 客户端，支持连
 #### 1. 克隆项目
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/ArkMesh.git
+git clone https://github.com/pskZS/ArkMesh.git
 cd ArkMesh
 ```
+
+克隆后 `ohos/` 下**没有** `build-profile.json5`——它含签名口令与本机证书路径，已从版本库移除。先补上：
+
+```bash
+cp ohos/build-profile.template.json5 ohos/build-profile.json5
+```
+
+之后由 DevEco Studio 的 Signing Configs 界面写回签名信息（会自动填入 `signingConfigs`），或从你自己的备份手动填。切勿把带口令的版本提交回仓库。
 
 #### 2. 构建 OpenSSL
 
@@ -124,9 +135,12 @@ headscale preauthkeys create --reusable --expiration 90d
 
 ### 已知限制
 
-- **DERP 中继**: 已内置 DERP 客户端，但中继路径取决于服务端配置
-- **Split DNS**: OHOS 平台限制，第三方 App 无法解析 mesh 内部域名
-- **模拟器**: 不支持 VPN Extension，必须使用真机测试
+- **注册方式**：当前只支持服务端下发的**预认证密钥**。浏览器交互式登录尚未实现，因此在没有预认证密钥的网络上无法注册设备。
+- **数据是否经过第三方，取决于你接入的网络**：连接你自己部署的 Headscale 时，控制面与配置都不出你的服务器；但 DERP 中继清单由服务端配置决定——若你的服务端引用了第三方运营的中继，或你接入了他人运营的网络，相应的第三方就会看到连接建立信息（详见[隐私政策](docs/privacy-policy.html)）。
+- **DERP 中继**：客户端已内置，走不走、走哪个中继完全由服务端 map 决定；中继只转发 WireGuard 密文包，看不到内容。
+- **分流模式的 DNS**：OHOS 不给第三方 App 提供 split-DNS。全隧道（含出口节点）模式下 mesh 域名解析与访问在真机已验证可用；分流模式下其他 App 的域名解析不进隧道，访问 mesh 内部名会失败——请用全隧道模式，或改用 IP 直连。
+- **架构覆盖**：Go 核心与原生库只出 `arm64-v8a`，x86 设备与模拟器镜像不在支持范围。
+- **模拟器**：不支持 VPN Extension，必须真机测试。
 
 ### 项目结构
 
@@ -140,18 +154,19 @@ ArkMesh/
 │   └── build.sh              # 交叉编译脚本
 │
 ├── ohos/                      # HarmonyOS NEXT 前端工程
+│   ├── build-profile.template.json5  # 复制为 build-profile.json5（含签名口令，不入库）
 │   ├── entry/src/main/
 │   │   ├── ets/               # ArkTS 业务层
-│   │   │   ├── core/          # 核心封装 (KeyManager, NetworkMonitor...)
+│   │   │   ├── core/          # 核心封装 (TunnelControl, TunnelStatusStore, NetworkMonitor...)
 │   │   │   ├── pages/         # 页面 (Index)
 │   │   │   ├── view/          # 视图 (HomeView, NodesView, SettingsView)
 │   │   │   └── vpn/           # VPN 扩展能力 (ArkMeshVpnAbility)
 │   │   └── cpp/               # C++ NAPI 原生层
 │   │       ├── napi_init.cpp  # NAPI 绑定入口
 │   │       └── src/           # api/ bridge/ key/ noise/ stun/ wireguard/
-│   └── build-profile.json5
+│   └── entry/build-profile.json5
 │
-└── docs/                      # 文档与截图
+└── docs/                      # 隐私政策、截图、第三方许可原文 (third-party/)
 ```
 
 ### 贡献
@@ -160,7 +175,14 @@ ArkMesh/
 
 ### 许可证
 
-[MIT License](LICENSE)
+- 本项目源码：[MIT License](LICENSE)
+- 随包分发的第三方组件及其许可原文：[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)（36 个 Go 模块 + OpenSSL 等，原文在 `docs/third-party/`）
+
+### 商标与免责
+
+Tailscale、Headscale、WireGuard、HarmonyOS、OpenSSL 及各自项目的标志，均为其相应权利人的商标，在本仓库中仅用于说明技术兼容性。ArkMesh 是独立的开源项目，未获得上述任何机构的赞助、认可或背书，也未与官方服务建立合作关系。
+
+本软件按"现状"提供，不构成任何安全保证；用于生产环境前请自行评估与测试。
 
 ---
 
@@ -168,17 +190,31 @@ ArkMesh/
 
 ### Overview
 
-ArkMesh is an open-source VPN client for **HarmonyOS NEXT**, designed to connect to self-hosted [Headscale](https://github.com/headscale-devs/headscale) servers. It brings Mesh VPN capabilities to the HarmonyOS platform using the Tailscale protocol ecosystem.
+ArkMesh is an open-source Mesh VPN client for **HarmonyOS NEXT** that connects to a self-hosted [Headscale](https://github.com/juanfont/headscale) server, letting your phone, tablet and computers share one private network.
+
+It reuses the protocol implementation from the open-source `tailscale.com` client library — WireGuard data plane plus the Noise (TS2021) control plane — so it interoperates with Headscale and other servers speaking that protocol. ArkMesh is an independent project and is not sponsored by or endorsed by Tailscale Inc. (see [Trademarks](#trademarks)).
+
+Device registration currently requires a pre-auth key issued by your server; browser-based interactive login is on the roadmap and not available yet.
 
 ### Key Features
 
-- Connect to any self-hosted Headscale server
-- WireGuard encrypted tunnel + Noise control plane protocol
-- STUN/NAT traversal for direct P2P connections
+- Connect to your own Headscale server — you control the endpoint, keys and node policy
+- WireGuard end-to-end encryption; when a direct link fails, encrypted packets are relayed through DERP as configured by your server
+- Noise (TS2021) control plane — registration and key exchange, needs capver ≥ 113
+- STUN / NAT traversal, direct P2P preferred
 - Real-time node status monitoring
-- Auth Key support for quick device registration
-- Exit Node routing support
-- Background VPN persistence
+- Pre-auth keys for quick device enrolment
+- Exit Node routing
+- Background VPN persistence across app switches
+- Zero telemetry — no analytics, advertising or crash-reporting SDK; logs stay on the device
+
+### Known limitations
+
+- **Registration**: pre-auth keys only until interactive login ships, so networks without one cannot enrol a device.
+- **Whether traffic crosses a third party depends on the network you join**: with your own Headscale nothing leaves your server, but the DERP relay list comes from your server's map, and relaying through someone else's relay (or joining a network operated by someone else) exposes connection metadata to them. See [privacy policy](docs/privacy-policy.html).
+- **Split tunnelling DNS**: OHOS gives third-party apps no split-DNS. In full-tunnel mode (including exit nodes) mesh names resolve and are reachable — verified on a physical device. In split mode other apps' lookups never enter the tunnel, so mesh hostnames fail; use full tunnel or connect by IP.
+- **ABI**: arm64-v8a only; x86 devices and emulator images are out of scope.
+- **Emulator**: VPN Extension unsupported, physical device required.
 
 ### Architecture
 
@@ -191,6 +227,10 @@ ArkMesh is an open-source VPN client for **HarmonyOS NEXT**, designed to connect
 ### Build
 
 ```bash
+# 0. Restore the local build profile (gitignored: it holds signing secrets)
+cp ohos/build-profile.template.json5 ohos/build-profile.json5
+#    then let DevEco Studio's Signing Configs UI populate signingConfigs
+
 # 1. Build OpenSSL for OHOS (requires WSL or Linux)
 cd ohos && bash build_openssl.sh
 
@@ -211,4 +251,11 @@ cd go/arkmesh-core && bash build.sh
 
 ### License
 
-[MIT License](LICENSE)
+- Project source: [MIT License](LICENSE)
+- Third-party components and their license texts: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
+
+### Trademarks
+
+Tailscale, Headscale, WireGuard, HarmonyOS and OpenSSL, along with their respective logos, are trademarks of their owners and are used here only to describe technical compatibility. ArkMesh is an independent open-source project and is not sponsored by, or endorsed by, any of them.
+
+This software is provided "as is", without any security warranty; assess and test it yourself before production use.

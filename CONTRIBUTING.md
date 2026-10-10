@@ -9,7 +9,7 @@
 提交 Bug 前请确认：
 
 - 使用的是最新版本
-- 已在 [现有 Issue](../../issues) 中搜索过相同问题
+- 已在 [现有 Issue](https://github.com/pskZS/ArkMesh/issues) 中搜索过相同问题
 
 请提供以下信息：
 
@@ -55,11 +55,26 @@ chore: 构建/工具变更
 - **C++**: Google C++ Style Guide
 - **Go**: 标准 gofmt + go vet
 
+## 首次拉取代码
+
+`ohos/build-profile.json5` 含签名口令与本机证书路径，**不入库**（已列入 `.gitignore`）。克隆后先补上：
+
+```bash
+cp ohos/build-profile.template.json5 ohos/build-profile.json5
+```
+
+再用 DevEco Studio 的 Project Structure → Signing Configs 界面写回签名信息。不要把填好口令的文件 `git add -f` 回仓库。
+
 ## 安全提醒
 
-- **绝对不要**提交签名材料（证书、密钥文件）
-- **绝对不要**提交包含密码、Auth Key 等敏感信息的文件
-- 日志文件提交前请脱敏处理
+- **绝对不要**提交签名材料（`sign/`、证书、密钥文件）
+- **绝对不要**提交包含密码、Auth Key 等敏感信息的文件——`ohos/build-profile.json5` 正属此类
+- 日志中不得出现预认证密钥、节点私钥或带凭据的服务器 URL（Go 侧统一走 `control.go` 的 `maskSecret`）
+- 附到 Issue 的日志与截图请先脱敏
+
+## 第三方许可
+
+发行物链接了 36 个 Go 模块以及 OpenSSL 等组件，许可原文存放在 `docs/third-party/`，清单见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。**新增或升级依赖后**，按该文件末尾"Regenerate"步骤重新生成清单并随 PR 提交。
 
 ## 构建验证
 
