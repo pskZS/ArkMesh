@@ -519,6 +519,310 @@
     {
       "name": "home_e2e_on",
       "value": "端到端加密已启用"
+    },
+    {
+      "name": "node_online",
+      "value": "在线"
+    },
+    {
+      "name": "node_offline",
+      "value": "离线"
+    },
+    {
+      "name": "node_selected",
+      "value": "已选中"
+    },
+    {
+      "name": "node_unselected",
+      "value": "未选中"
+    },
+    {
+      "name": "node_updated_count",
+      "value": "已更新, %d 个节点"
+    },
+    {
+      "name": "node_updated_none",
+      "value": "已更新, 网络里还没有其他节点"
+    },
+    {
+      "name": "node_path_unknown",
+      "value": "链路未测通"
+    },
+    {
+      "name": "node_path_direct",
+      "value": "直连 %dms"
+    },
+    {
+      "name": "node_path_derp",
+      "value": "DERP 中继 %dms"
+    },
+    {
+      "name": "node_path_reachable",
+      "value": "可达 %dms"
+    },
+    {
+      "name": "node_reconnect_failed",
+      "value": "隧道重连失败"
+    },
+    {
+      "name": "node_reconnect_timeout",
+      "value": "隧道重连超时, 点刷新或回概览查看状态"
+    },
+    {
+      "name": "node_reconnecting",
+      "value": "隧道正在重连, 稍等十几秒"
+    },
+    {
+      "name": "node_exit_cleared_reconnected",
+      "value": "已取消出口节点, 隧道已重连"
+    },
+    {
+      "name": "node_switched_to",
+      "value": "已切换到 %s"
+    },
+    {
+      "name": "node_exit_cleared_next",
+      "value": "已取消出口节点, 下次连接生效"
+    },
+    {
+      "name": "node_exit_chosen_next",
+      "value": "已选择 %s, 下次连接生效"
+    },
+    {
+      "name": "node_exit_closing",
+      "value": "正在取消出口节点, 隧道重连中"
+    },
+    {
+      "name": "node_exit_switching",
+      "value": "正在切换到 %s, 隧道重连中"
+    },
+    {
+      "name": "node_restart_failed",
+      "value": "重启隧道失败: %s"
+    },
+    {
+      "name": "node_addr_copied",
+      "value": "%s 的地址已复制"
+    },
+    {
+      "name": "node_auto_refresh",
+      "value": "自动刷新中 · 数据 %d 秒前"
+    },
+    {
+      "name": "node_refresh",
+      "value": "刷新"
+    },
+    {
+      "name": "node_exit_desc",
+      "value": "选定后所有上网流量都从该节点出去, 相当于换了个出口 IP。切换会重连隧道, 约需十几秒。"
+    },
+    {
+      "name": "node_exit_active",
+      "value": "当前生效"
+    },
+    {
+      "name": "node_exit_none",
+      "value": "不使用出口节点"
+    },
+    {
+      "name": "node_exit_none_sub",
+      "value": "流量直连, 只在私有网络内部互通"
+    },
+    {
+      "name": "node_exit_needs_tunnel",
+      "value": "候选列表要连上隧道之后才能拿到, 先回\"概览\"点连接。"
+    },
+    {
+      "name": "node_peers_title",
+      "value": "网络节点"
+    },
+    {
+      "name": "node_peers_count",
+      "value": "%1$d / %2$d 台在线"
+    },
+    {
+      "name": "node_empty_title",
+      "value": "隧道未连接"
+    },
+    {
+      "name": "node_empty_desc",
+      "value": "连上之后这里会列出私有网络里的所有设备。"
+    },
+    {
+      "name": "node_search_placeholder",
+      "value": "搜索节点名称或地址"
+    },
+    {
+      "name": "node_none",
+      "value": "没有节点"
+    },
+    {
+      "name": "node_no_match",
+      "value": "没有匹配的节点"
+    },
+    {
+      "name": "node_only_self",
+      "value": "私有网络里目前只有这台设备。"
+    },
+    {
+      "name": "node_try_keyword",
+      "value": "换个关键词试试, 支持名称和 IP。"
+    },
+    {
+      "name": "set_dns_auto_prefix",
+      "value": "[连接时自动] "
+    },
+    {
+      "name": "set_status_file_unavailable",
+      "value": "无法访问状态文件"
+    },
+    {
+      "name": "set_dns_connect_first",
+      "value": "请先在\"概览\"页连接后再测试"
+    },
+    {
+      "name": "set_dns_running_detail",
+      "value": "测试中…(隧道内注入查询, 最多几秒)"
+    },
+    {
+      "name": "set_dns_timeout",
+      "value": "等待超时: 后台进程未回传结果(可能已断开)"
+    },
+    {
+      "name": "set_saved_toast",
+      "value": "设置已保存, 下次连接生效"
+    },
+    {
+      "name": "set_err_scheme",
+      "value": "协议要写 https:// 或 http://"
+    },
+    {
+      "name": "set_err_host",
+      "value": "缺少主机名, 例如 https://headscale.example.com"
+    },
+    {
+      "name": "set_err_ascii",
+      "value": "只接受 ASCII 域名或 IP, 不能包含空格或中文"
+    },
+    {
+      "name": "set_ago_now",
+      "value": "刚刚"
+    },
+    {
+      "name": "set_ago_minutes",
+      "value": "%d 分钟前"
+    },
+    {
+      "name": "set_run_line",
+      "value": "最近运行 %1$s · %2$s"
+    },
+    {
+      "name": "set_net_no_server",
+      "value": "未配置控制面地址: 已跳过网络检测"
+    },
+    {
+      "name": "set_net_bad_host",
+      "value": "地址格式不对 FAIL: 只接受 ASCII 域名或 IP(如 headscale.example.com)"
+    },
+    {
+      "name": "set_err_selftest",
+      "value": "ERR 自检异常: %s"
+    },
+    {
+      "name": "set_ctl_need_config",
+      "value": "控制面 FAIL: 请先填写服务器地址和预授权密钥"
+    },
+    {
+      "name": "set_ctl_bad_host",
+      "value": "控制面 FAIL: 服务器地址格式不对, 只接受 ASCII 域名或 IP"
+    },
+    {
+      "name": "set_ctl_started",
+      "value": "控制面 ok: 已请求启动后台进程, 详细结果见日志的 [GoCoreSpike]"
+    },
+    {
+      "name": "set_ctl_start_failed",
+      "value": "控制面 FAIL: 启动后台进程失败 %s"
+    },
+    {
+      "name": "set_ctl_start_exception",
+      "value": "控制面 FAIL: 启动后台进程异常 %s"
+    },
+    {
+      "name": "set_stage_core",
+      "value": "正在自检 Go 核心"
+    },
+    {
+      "name": "set_stage_ifprobe",
+      "value": "正在探测网络接口"
+    },
+    {
+      "name": "set_stage_net",
+      "value": "正在检测到服务器的网络(DNS/TCP/TLS/HTTPS, 最坏约 1 分钟)"
+    },
+    {
+      "name": "diag_tag_core",
+      "value": "[核心自检]"
+    },
+    {
+      "name": "diag_tag_ifprobe",
+      "value": "[接口探测]"
+    },
+    {
+      "name": "diag_tag_net",
+      "value": "[网络检测]"
+    },
+    {
+      "name": "diag_tag_control",
+      "value": "[控制面]"
+    },
+    {
+      "name": "diag_tag_dns",
+      "value": "[MagicDNS]"
+    },
+    {
+      "name": "diag_none_toast",
+      "value": "还没有诊断结果"
+    },
+    {
+      "name": "diag_copied_toast",
+      "value": "诊断结果已复制"
+    },
+    {
+      "name": "diag_cleared_toast",
+      "value": "诊断结果已清除"
+    },
+    {
+      "name": "clear_none",
+      "value": "当前没有已保存的配置"
+    },
+    {
+      "name": "clear_size_b",
+      "value": "约 %d B"
+    },
+    {
+      "name": "clear_size_kb",
+      "value": "约 %s KB"
+    },
+    {
+      "name": "clear_dialog_title",
+      "value": "清除所有数据"
+    },
+    {
+      "name": "clear_dialog_msg",
+      "value": "服务器地址、预授权密钥和出口节点选择都会被清空, 且无法恢复。当前配置数据%s。确定继续?"
+    },
+    {
+      "name": "btn_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "btn_clear",
+      "value": "清除"
+    },
+    {
+      "name": "clear_done_toast",
+      "value": "数据已清除"
     }
   ]
 }

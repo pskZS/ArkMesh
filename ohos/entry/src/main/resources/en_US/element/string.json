@@ -519,6 +519,310 @@
     {
       "name": "home_e2e_on",
       "value": "End-to-end encryption is on"
+    },
+    {
+      "name": "node_online",
+      "value": "online"
+    },
+    {
+      "name": "node_offline",
+      "value": "offline"
+    },
+    {
+      "name": "node_selected",
+      "value": "selected"
+    },
+    {
+      "name": "node_unselected",
+      "value": "not selected"
+    },
+    {
+      "name": "node_updated_count",
+      "value": "%d peers refreshed"
+    },
+    {
+      "name": "node_updated_none",
+      "value": "Refreshed — no other peers in this network yet"
+    },
+    {
+      "name": "node_path_unknown",
+      "value": "path untested"
+    },
+    {
+      "name": "node_path_direct",
+      "value": "direct %dms"
+    },
+    {
+      "name": "node_path_derp",
+      "value": "DERP relay %dms"
+    },
+    {
+      "name": "node_path_reachable",
+      "value": "reachable %dms"
+    },
+    {
+      "name": "node_reconnect_failed",
+      "value": "Tunnel reconnect failed"
+    },
+    {
+      "name": "node_reconnect_timeout",
+      "value": "Tunnel reconnect timed out — press Refresh or check Overview"
+    },
+    {
+      "name": "node_reconnecting",
+      "value": "Reconnecting the tunnel, about ten seconds"
+    },
+    {
+      "name": "node_exit_cleared_reconnected",
+      "value": "Exit node cleared, tunnel reconnected"
+    },
+    {
+      "name": "node_switched_to",
+      "value": "Switched to %s"
+    },
+    {
+      "name": "node_exit_cleared_next",
+      "value": "Exit node cleared, applies on the next connection"
+    },
+    {
+      "name": "node_exit_chosen_next",
+      "value": "%s selected, applies on the next connection"
+    },
+    {
+      "name": "node_exit_closing",
+      "value": "Clearing the exit node, reconnecting"
+    },
+    {
+      "name": "node_exit_switching",
+      "value": "Switching to %s, reconnecting"
+    },
+    {
+      "name": "node_restart_failed",
+      "value": "Failed to restart the tunnel: %s"
+    },
+    {
+      "name": "node_addr_copied",
+      "value": "Copied the address of %s"
+    },
+    {
+      "name": "node_auto_refresh",
+      "value": "Live · data %ds old"
+    },
+    {
+      "name": "node_refresh",
+      "value": "Refresh"
+    },
+    {
+      "name": "node_exit_desc",
+      "value": "All internet traffic then leaves through that peer, like changing your exit IP. Switching reconnects the tunnel and takes about ten seconds."
+    },
+    {
+      "name": "node_exit_active",
+      "value": "Active now"
+    },
+    {
+      "name": "node_exit_none",
+      "value": "No exit node"
+    },
+    {
+      "name": "node_exit_none_sub",
+      "value": "Traffic stays inside the private network"
+    },
+    {
+      "name": "node_exit_needs_tunnel",
+      "value": "The candidate list is only available once connected — connect from Overview first."
+    },
+    {
+      "name": "node_peers_title",
+      "value": "Peers"
+    },
+    {
+      "name": "node_peers_count",
+      "value": "%1$d of %2$d online"
+    },
+    {
+      "name": "node_empty_title",
+      "value": "Not connected"
+    },
+    {
+      "name": "node_empty_desc",
+      "value": "Once connected, every device in your network shows up here."
+    },
+    {
+      "name": "node_search_placeholder",
+      "value": "Search by name or address"
+    },
+    {
+      "name": "node_none",
+      "value": "No peers"
+    },
+    {
+      "name": "node_no_match",
+      "value": "No matching peers"
+    },
+    {
+      "name": "node_only_self",
+      "value": "This device is currently the only one in the network."
+    },
+    {
+      "name": "node_try_keyword",
+      "value": "Try a different keyword — names and IPs both work."
+    },
+    {
+      "name": "set_dns_auto_prefix",
+      "value": "[auto at connect] "
+    },
+    {
+      "name": "set_status_file_unavailable",
+      "value": "Cannot read the status file"
+    },
+    {
+      "name": "set_dns_connect_first",
+      "value": "Connect from Overview before testing"
+    },
+    {
+      "name": "set_dns_running_detail",
+      "value": "Testing… (in-tunnel query, a few seconds)"
+    },
+    {
+      "name": "set_dns_timeout",
+      "value": "Timed out: the background process returned nothing (it may be gone)"
+    },
+    {
+      "name": "set_saved_toast",
+      "value": "Saved. Applies on the next connection."
+    },
+    {
+      "name": "set_err_scheme",
+      "value": "Include the scheme: https:// or http://"
+    },
+    {
+      "name": "set_err_host",
+      "value": "Missing host name, e.g. https://headscale.example.com"
+    },
+    {
+      "name": "set_err_ascii",
+      "value": "Only ASCII host names or IPs, without spaces"
+    },
+    {
+      "name": "set_ago_now",
+      "value": "just now"
+    },
+    {
+      "name": "set_ago_minutes",
+      "value": "%d min ago"
+    },
+    {
+      "name": "set_run_line",
+      "value": "Last run %1$s · %2$s"
+    },
+    {
+      "name": "set_net_no_server",
+      "value": "No control server configured: network check skipped"
+    },
+    {
+      "name": "set_net_bad_host",
+      "value": "Malformed address FAIL: only ASCII host names or IPs (e.g. headscale.example.com)"
+    },
+    {
+      "name": "set_err_selftest",
+      "value": "ERR self-test exception: %s"
+    },
+    {
+      "name": "set_ctl_need_config",
+      "value": "Control plane FAIL: fill in the server address and pre-auth key first"
+    },
+    {
+      "name": "set_ctl_bad_host",
+      "value": "Control plane FAIL: the server address is malformed — ASCII host or IP only"
+    },
+    {
+      "name": "set_ctl_started",
+      "value": "Control plane ok: background process requested; see [GoCoreSpike] in the log"
+    },
+    {
+      "name": "set_ctl_start_failed",
+      "value": "Control plane FAIL: could not start the process %s"
+    },
+    {
+      "name": "set_ctl_start_exception",
+      "value": "Control plane FAIL: starting the process threw %s"
+    },
+    {
+      "name": "set_stage_core",
+      "value": "Self-testing the Go core"
+    },
+    {
+      "name": "set_stage_ifprobe",
+      "value": "Probing network interfaces"
+    },
+    {
+      "name": "set_stage_net",
+      "value": "Checking reachability (DNS/TCP/TLS/HTTPS, up to a minute)"
+    },
+    {
+      "name": "diag_tag_core",
+      "value": "[core self-test]"
+    },
+    {
+      "name": "diag_tag_ifprobe",
+      "value": "[interfaces]"
+    },
+    {
+      "name": "diag_tag_net",
+      "value": "[reachability]"
+    },
+    {
+      "name": "diag_tag_control",
+      "value": "[control plane]"
+    },
+    {
+      "name": "diag_tag_dns",
+      "value": "[MagicDNS]"
+    },
+    {
+      "name": "diag_none_toast",
+      "value": "No diagnostics yet"
+    },
+    {
+      "name": "diag_copied_toast",
+      "value": "Diagnostics copied"
+    },
+    {
+      "name": "diag_cleared_toast",
+      "value": "Diagnostics cleared"
+    },
+    {
+      "name": "clear_none",
+      "value": "There is no saved configuration right now"
+    },
+    {
+      "name": "clear_size_b",
+      "value": "about %d B"
+    },
+    {
+      "name": "clear_size_kb",
+      "value": "about %s KB"
+    },
+    {
+      "name": "clear_dialog_title",
+      "value": "Erase all data"
+    },
+    {
+      "name": "clear_dialog_msg",
+      "value": "This clears the server address, the pre-auth key and the exit-node choice, and it cannot be undone. Current data: %s. Continue?"
+    },
+    {
+      "name": "btn_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "btn_clear",
+      "value": "Erase"
+    },
+    {
+      "name": "clear_done_toast",
+      "value": "Data erased"
     }
   ]
 }

@@ -3,7 +3,7 @@ import { arkmeshNative } from '../core/ArkMeshNative'
 import { TunnelControl } from '../core/TunnelControl'
 import { TunnelStatusStore, TunnelSnapshot } from '../core/TunnelStatusStore'
 import { bundleManager, Want } from '@kit.AbilityKit'
-import { LocaleManager, LANG_SYSTEM, LANG_ZH, LANG_EN } from '../common/Locale'
+import { LocaleManager, LANG_SYSTEM, LANG_ZH, LANG_EN, tr } from '../common/Locale'
 import { vpnExtension } from '@kit.NetworkKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { promptAction } from '@kit.ArkUI'
@@ -125,7 +125,7 @@ export struct SettingsView {
     const probe: string = snap.core.dnsProbe !== undefined ? snap.core.dnsProbe : ''
     if (probe !== '') {
       const seq: number = snap.core.dnsProbeSeq !== undefined ? snap.core.dnsProbeSeq : 0
-      this.dnsProbeResult = (seq === 0 ? '[连接时自动] ' : '') + probe
+      this.dnsProbeResult = (seq === 0 ? tr($r('app.string.set_dns_auto_prefix')) : '') + probe
     }
   }
 
@@ -134,18 +134,18 @@ export struct SettingsView {
     this.probeSuppressed = false
     const store = this.statusStore()
     if (store === null) {
-      this.dnsProbeResult = '无法访问状态文件'
+      this.dnsProbeResult = tr($r('app.string.set_status_file_unavailable'))
       return
     }
     const snap: TunnelSnapshot | null = store.read()
     if (snap === null || snap.core.state !== 'up') {
-      this.dnsProbeResult = '请先在"概览"页连接后再测试'
+      this.dnsProbeResult = tr($r('app.string.set_dns_connect_first'))
       return
     }
     this.probeSeq = Date.now()
     store.writeDnsProbeRequest(this.dnsProbeName.trim(), this.probeSeq)
     this.dnsProbePending = true
-    this.dnsProbeResult = '测试中...(隧道内注入查询, 最多几秒)'
+    this.dnsProbeResult = tr($r('app.string.set_dns_running_detail'))
     this.markDiagRun()
     this.pollProbeResult(0)
   }
@@ -154,7 +154,7 @@ export struct SettingsView {
     this.stopProbePoll()
     if (elapsed > 12000) {
       this.dnsProbePending = false
-      this.dnsProbeResult = '等待超时: 扩展进程未回传结果(可能已断开)'
+      this.dnsProbeResult = tr($r('app.string.set_dns_timeout'))
       return
     }
     this.probeTimerId = setTimeout(() => {
@@ -212,10 +212,10 @@ export struct SettingsView {
     this.serverUrl = url
     this.authKey = key
     this.machineName = name
-    this.toast('设置已保存, 下次连接生效')
+    this.toast($r('app.string.set_saved_toast'))
   }
 
-  private urlError(): string {
+  private urlError(): ResourceStr {
     const url = this.serverUrl.trim()
     if (url === '') {
       return ''
@@ -224,15 +224,15 @@ export struct SettingsView {
     if (schemeAt > 0) {
       const scheme = url.substring(0, schemeAt).toLowerCase()
       if (scheme !== 'https' && scheme !== 'http') {
-        return '协议要写 https:// 或 http://'
+        return $r('app.string.set_err_scheme')
       }
     }
     const host = TunnelControl.extractHost(url)
     if (host === '') {
-      return '缺少主机名, 例如 https://headscale.example.com'
+      return $r('app.string.set_err_host')
     }
     if (!TunnelControl.isPlausibleHost(host)) {
-      return '只接受 ASCII 域名或 IP, 不能包含空格或中文'
+      return $r('app.string.set_err_ascii')
     }
     return ''
   }
@@ -256,8 +256,9 @@ export struct SettingsView {
     const hh: string = d.getHours().toString().padStart(2, '0')
     const mm: string = d.getMinutes().toString().padStart(2, '0')
     const ss: string = d.getSeconds().toString().padStart(2, '0')
-    const ago: string = this.diagAgeSec < 60 ? '刚刚' : `${Math.round(this.diagAgeSec / 60)} 分钟前`
-    this.diagRunText = `最近运行 ${hh}:${mm}:${ss} · ${ago}`
+    const ago: string = this.diagAgeSec < 60 ? tr($r('app.string.set_ago_now'))
+      : tr($r('app.string.set_ago_minutes', Math.round(this.diagAgeSec / 60)))
+    this.diagRunText = tr($r('app.string.set_run_line', `${hh}:${mm}:${ss}`, ago))
     this.diagIsStale = this.diagAgeSec > 300
   }
 
@@ -295,7 +296,7 @@ export struct SettingsView {
     this.diagAgeSec = 0
     this.refreshDiagAgeText()
     this.stopDiagClock()
-    this.toast('诊断结果已清除')
+    this.toast($r('app.string.diag_cleared_toast'))
   }
 
   async runDiagnostics() {
@@ -308,33 +309,33 @@ export struct SettingsView {
       this.netResult = ''
       this.ifResult = ''
 
-      this.diagStage = '正在自检 Go 核心'
+      this.diagStage = tr($r('app.string.set_stage_core'))
       this.coreResult = await arkmeshNative.coreSelfTest()
       console.info('[TsCore] ' + this.coreResult)
 
-      this.diagStage = '正在探测网络接口'
+      this.diagStage = tr($r('app.string.set_stage_ifprobe'))
       this.ifResult = await arkmeshNative.coreIfProbe()
       console.info('[TsCore] ifprobe: ' + this.ifResult)
 
       const host = TunnelControl.extractHost(this.serverUrl)
       if (host === '') {
-        this.netResult = '未配置控制面地址: 已跳过网络检测'
+        this.netResult = tr($r('app.string.set_net_no_server'))
         console.warn('[TsCore] ' + this.netResult)
         return
       }
       if (!TunnelControl.isPlausibleHost(host)) {
-        this.netResult = '地址格式不对 FAIL: 只接受 ASCII 域名或 IP(如 headscale.example.com)'
+        this.netResult = tr($r('app.string.set_net_bad_host'))
         console.warn('[TsCore] 非法 host, 跳过 netcheck')
         return
       }
-      this.diagStage = '正在检测到服务器的网络(DNS/TCP/TLS/HTTPS, 最坏约 1 分钟)'
+      this.diagStage = tr($r('app.string.set_stage_net'))
       this.netResult = await arkmeshNative.coreNetCheck(host)
       console.info('[TsCore] netcheck ' + host + ': ' + this.netResult)
     } catch (err) {
       const e = err as BusinessError
       console.error('[TsCore] 自检异常: ' + e.message)
       if (this.coreResult === '') {
-        this.coreResult = 'ERR 自检异常: ' + e.message
+        this.coreResult = tr($r('app.string.set_err_selftest', e.message))
       }
     } finally {
       this.diagStage = ''
@@ -348,12 +349,12 @@ export struct SettingsView {
       return
     }
     if (this.serverUrl.trim() === '' || this.authKey.trim() === '') {
-      this.controlResult = '控制面 FAIL: 请先填写服务器地址和预授权密钥'
+      this.controlResult = tr($r('app.string.set_ctl_need_config'))
       return
     }
     const host = TunnelControl.extractHost(this.serverUrl)
     if (host === '' || !TunnelControl.isPlausibleHost(host)) {
-      this.controlResult = '控制面 FAIL: 服务器地址格式不对, 只接受 ASCII 域名或 IP'
+      this.controlResult = tr($r('app.string.set_ctl_bad_host'))
       this.markDiagRun()
       return
     }
@@ -371,16 +372,16 @@ export struct SettingsView {
       }
       vpnExtension.startVpnExtensionAbility(want)
         .then(() => {
-          this.controlResult = '控制面 ok: 已请求启动扩展进程, 详细结果见 hilog 的 [GoCoreSpike]'
+          this.controlResult = tr($r('app.string.set_ctl_started'))
           console.info('[GoCore] VPN 扩展已启动(goCore 模式)')
         })
         .catch((e: Error) => {
-          this.controlResult = '控制面 FAIL: 启动扩展失败 ' + e.message
+          this.controlResult = tr($r('app.string.set_ctl_start_failed', e.message))
           console.error('[GoCore] VPN 扩展启动失败: ' + e.message)
         })
     } catch (err) {
       const e = err as BusinessError
-      this.controlResult = '控制面 FAIL: 启动扩展异常 ' + e.message
+      this.controlResult = tr($r('app.string.set_ctl_start_exception', e.message))
       console.error('[GoCore] startVpnExtensionAbility 异常: ' + e.message)
     }
   }
@@ -388,19 +389,19 @@ export struct SettingsView {
   private allDiagText(): string {
     const blocks: string[] = []
     if (this.coreResult !== '') {
-      blocks.push('[核心自检] ' + this.coreResult)
+      blocks.push(`${tr($r('app.string.diag_tag_core'))} ${this.coreResult}`)
     }
     if (this.ifResult !== '') {
-      blocks.push('[接口探测] ' + this.ifResult)
+      blocks.push(`${tr($r('app.string.diag_tag_ifprobe'))} ${this.ifResult}`)
     }
     if (this.netResult !== '') {
-      blocks.push('[网络检测] ' + this.netResult)
+      blocks.push(`${tr($r('app.string.diag_tag_net'))} ${this.netResult}`)
     }
     if (this.controlResult !== '') {
-      blocks.push('[控制面] ' + this.controlResult)
+      blocks.push(`${tr($r('app.string.diag_tag_control'))} ${this.controlResult}`)
     }
     if (this.dnsProbeResult !== '') {
-      blocks.push('[MagicDNS] ' + this.dnsProbeResult)
+      blocks.push(`${tr($r('app.string.diag_tag_dns'))} ${this.dnsProbeResult}`)
     }
     return blocks.join('\n\n')
   }
@@ -408,15 +409,15 @@ export struct SettingsView {
   private copyAll(): void {
     const text = this.allDiagText()
     if (text === '') {
-      this.toast('还没有诊断结果')
+      this.toast($r('app.string.diag_none_toast'))
       return
     }
     copyText(text)
-      .then(() => this.toast('诊断结果已复制'))
-      .catch((e: Error) => this.toast('复制失败: ' + e.message))
+      .then(() => this.toast($r('app.string.diag_copied_toast')))
+      .catch((e: Error) => this.toast($r('app.string.home_copy_failed', e.message)))
   }
 
-  private clearSizeText(): string {
+  private clearSizeText(): ResourceStr {
     const parts: string[] = [
       this.serverUrl, this.authKey, this.machineName,
       TunnelControl.exitNodeIP(), TunnelControl.exitNodeName()
@@ -428,20 +429,19 @@ export struct SettingsView {
       }
     }
     if (bytes <= 0) {
-      return '当前没有已保存的配置'
+      return tr($r('app.string.clear_none'))
     }
-    return bytes < 1024 ? `约 ${bytes} B` : `约 ${(bytes / 1024).toFixed(1)} KB`
+    return bytes < 1024 ? tr($r('app.string.clear_size_b', bytes)) : tr($r('app.string.clear_size_kb', (bytes / 1024).toFixed(1)))
   }
 
   confirmClear() {
     try {
       this.getUIContext().getPromptAction().showDialog({
-        title: '清除所有数据',
-        message: `服务器地址、预授权密钥和出口节点选择都会被清空, 且无法恢复。` +
-          `当前配置数据${this.clearSizeText()}。确定继续?`,
+        title: $r('app.string.clear_dialog_title'),
+        message: tr($r('app.string.clear_dialog_msg', this.clearSizeText())),
         buttons: [
-          { text: '取消', color: Palette.textSecondary },
-          { text: '清除', color: Palette.danger }
+          { text: tr($r('app.string.btn_cancel')), color: Palette.textSecondary },
+          { text: tr($r('app.string.btn_clear')), color: Palette.danger }
         ]
       }).then((resp: promptAction.ShowDialogSuccessResponse) => {
         if (resp.index !== 1) {
@@ -450,7 +450,7 @@ export struct SettingsView {
         storageUtils.clear()
         storageUtils.flush()
         this.loadSettings()
-        this.toast('数据已清除')
+        this.toast($r('app.string.clear_done_toast'))
       })
     } catch (err) {
       const e = err as BusinessError
