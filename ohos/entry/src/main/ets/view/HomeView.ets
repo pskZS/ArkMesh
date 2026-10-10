@@ -473,7 +473,7 @@ export struct HomeView {
           .fontColor(Palette.textPrimary)
       }
       .width('100%')
-      .padding({ left: Space.page, right: Space.page, top: Space.md, bottom: Space.xs })
+      .padding({ left: Space.page, right: Space.page, top: Space.md, bottom: Space.lg })
 
       Scroll() {
       Column({ space: Space.lg }) {

@@ -423,7 +423,7 @@ export struct NodesView {
           })
         }
         .width('100%')
-        .padding({ left: Space.page, right: Space.page, top: Space.md, bottom: Space.sm })
+        .padding({ left: Space.page, right: Space.page, top: Space.md, bottom: Space.lg })
         .alignItems(VerticalAlign.Center)
 
       Scroll() {

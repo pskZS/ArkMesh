@@ -65,7 +65,7 @@ export struct SettingsView {
     this.loadSettings()
     this.langPref = LocaleManager.saved()
     if (this.diagFocus > 0) {
-      this.pathStack.pushPath({ name: 'selftest' })
+      this.pathStack.pushPath({ name: 'diagnostics' })
     }
     try {
       const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT)
@@ -88,7 +88,7 @@ export struct SettingsView {
   }
 
   onDiagFocus() {
-    this.pathStack.pushPath({ name: 'selftest' })
+    this.pathStack.pushPath({ name: 'diagnostics' })
   }
 
   private statusStore(): TunnelStatusStore | null {
@@ -458,14 +458,6 @@ export struct SettingsView {
     }
   }
 
-  private langBg(pref: string): ResourceColor {
-    return this.langPref === pref ? Palette.accent : Palette.field
-  }
-
-  private langFg(pref: string): ResourceColor {
-    return this.langPref === pref ? Palette.onAccent : Palette.textPrimary
-  }
-
   pickLanguage(pref: string): void {
     if (pref === this.langPref) {
       return
@@ -487,16 +479,6 @@ export struct SettingsView {
   // ==== 二级页: 目录 + NavDestination ====
   private pathStack: NavPathStack = new NavPathStack()
 
-  private authKeySummary(): ResourceStr {
-    if (this.authKey === '') {
-      return ''
-    }
-    if (this.authKey.length <= 8) {
-      return $r('app.string.set_value_set')
-    }
-    return `${this.authKey.substring(0, 4)}…${this.authKey.substring(this.authKey.length - 4)}`
-  }
-
   private langSummary(): ResourceStr {
     if (this.langPref === LANG_ZH) {
       return $r('app.string.language_zh')
@@ -508,26 +490,14 @@ export struct SettingsView {
   }
 
   private pageTitle(name: string): ResourceStr {
-    if (name === 'server') {
-      return $r('app.string.set_server')
+    if (name === 'connection') {
+      return $r('app.string.set_group_connection')
     }
-    if (name === 'key') {
-      return $r('app.string.set_authkey')
-    }
-    if (name === 'device') {
-      return $r('app.string.set_device_name')
+    if (name === 'diagnostics') {
+      return $r('app.string.set_group_diagnostics')
     }
     if (name === 'language') {
       return $r('app.string.settings_language')
-    }
-    if (name === 'selftest') {
-      return $r('app.string.set_self_test')
-    }
-    if (name === 'controltest') {
-      return $r('app.string.set_control_test')
-    }
-    if (name === 'dnsprobe') {
-      return $r('app.string.set_dns_test')
     }
     return $r('app.string.set_about')
   }
@@ -540,39 +510,25 @@ export struct SettingsView {
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.textPrimary)
           .width('100%')
-          .padding({ left: Space.page, right: Space.page, top: Space.md, bottom: Space.xs })
+          .padding({ left: Space.page, right: Space.page, top: Space.md, bottom: Space.lg })
 
         Scroll() {
           Column({ space: Space.lg }) {
             Card() {
-              SectionHead({ title: $r('app.string.set_group_connection') })
               KeyValueRow({
-                label: $r('app.string.set_server'),
-                value: this.serverUrl,
+                label: $r('app.string.set_group_connection'),
                 arrow: true,
                 onTap: (): void => {
-                  this.pathStack.pushPath({ name: 'server' })
+                  this.pathStack.pushPath({ name: 'connection' })
                 }
               })
               KeyValueRow({
-                label: $r('app.string.set_authkey'),
-                value: this.authKeySummary(),
+                label: $r('app.string.set_group_diagnostics'),
                 arrow: true,
                 onTap: (): void => {
-                  this.pathStack.pushPath({ name: 'key' })
+                  this.pathStack.pushPath({ name: 'diagnostics' })
                 }
               })
-              KeyValueRow({
-                label: $r('app.string.set_device_name'),
-                value: this.machineName,
-                arrow: true,
-                onTap: (): void => {
-                  this.pathStack.pushPath({ name: 'device' })
-                }
-              })
-            }
-
-            Card() {
               KeyValueRow({
                 label: $r('app.string.settings_language'),
                 value: this.langSummary(),
@@ -581,39 +537,6 @@ export struct SettingsView {
                   this.pathStack.pushPath({ name: 'language' })
                 }
               })
-            }
-
-            Card() {
-              SectionHead({
-                title: $r('app.string.set_group_diagnostics'),
-                desc: $r('app.string.set_group_diagnostics_desc')
-              })
-              KeyValueRow({
-                label: $r('app.string.set_self_test'),
-                value: this.diagRunText,
-                arrow: true,
-                onTap: (): void => {
-                  this.pathStack.pushPath({ name: 'selftest' })
-                }
-              })
-              KeyValueRow({
-                label: $r('app.string.set_control_test'),
-                arrow: true,
-                onTap: (): void => {
-                  this.pathStack.pushPath({ name: 'controltest' })
-                }
-              })
-              KeyValueRow({
-                label: $r('app.string.set_dns_test'),
-                value: this.tunnelUpForProbeHint() ? '' : $r('app.string.set_dns_test_off'),
-                arrow: true,
-                onTap: (): void => {
-                  this.pathStack.pushPath({ name: 'dnsprobe' })
-                }
-              })
-            }
-
-            Card() {
               KeyValueRow({
                 label: $r('app.string.set_about'),
                 value: this.versionName !== '' ? this.versionName : '0.9.0',
@@ -621,6 +544,24 @@ export struct SettingsView {
                 onTap: (): void => {
                   this.pathStack.pushPath({ name: 'about' })
                 }
+              })
+            }
+
+            Card() {
+              Row({ space: Space.sm }) {
+                SymbolGlyph(Icon.trash)
+                  .fontSize(Size.iconInline)
+                  .fontColor([Palette.danger])
+                Text($r('app.string.about_clear_all'))
+                  .fontSize(Type.body)
+                  .fontColor(Palette.danger)
+                  .layoutWeight(1)
+              }
+              .width('100%')
+              .constraintSize({ minHeight: Size.touchTarget })
+              .alignItems(VerticalAlign.Center)
+              .onClick(() => {
+                this.confirmClear()
               })
             }
           }
@@ -656,20 +597,12 @@ export struct SettingsView {
     NavDestination() {
       Scroll() {
         Column({ space: Space.lg }) {
-          if (name === 'server') {
-            this.serverPage()
-          } else if (name === 'key') {
-            this.keyPage()
-          } else if (name === 'device') {
-            this.devicePage()
+          if (name === 'connection') {
+            this.connectionPage()
+          } else if (name === 'diagnostics') {
+            this.diagnosticsPage()
           } else if (name === 'language') {
             this.languagePage()
-          } else if (name === 'selftest') {
-            this.selfTestPage()
-          } else if (name === 'controltest') {
-            this.controlTestPage()
-          } else if (name === 'dnsprobe') {
-            this.dnsProbePage()
           } else {
             this.aboutPage()
           }
@@ -695,9 +628,13 @@ export struct SettingsView {
   }
 
   @Builder
-  serverPage() {
+  connectionPage() {
     Column({ space: Space.lg }) {
       Card() {
+        SectionHead({
+          title: $r('app.string.set_group_connection'),
+          desc: $r('app.string.set_connection_desc')
+        })
         FormField({
           label: $r('app.string.set_server'),
           placeholder: 'https://headscale.example.com',
@@ -705,16 +642,6 @@ export struct SettingsView {
           error: this.urlError(),
           value: $serverUrl
         })
-      }
-      this.saveButton()
-    }
-    .width('100%')
-  }
-
-  @Builder
-  keyPage() {
-    Column({ space: Space.lg }) {
-      Card() {
         FormField({
           label: $r('app.string.set_authkey'),
           placeholder: $r('app.string.set_authkey_placeholder'),
@@ -722,16 +649,6 @@ export struct SettingsView {
           password: true,
           value: $authKey
         })
-      }
-      this.saveButton()
-    }
-    .width('100%')
-  }
-
-  @Builder
-  devicePage() {
-    Column({ space: Space.lg }) {
-      Card() {
         FormField({
           label: $r('app.string.set_device_name'),
           placeholder: $r('app.string.set_device_name'),
@@ -752,35 +669,47 @@ export struct SettingsView {
           title: $r('app.string.settings_language'),
           desc: $r('app.string.settings_language_desc')
         })
-        // 三档做成可点的胶囊, 规格与 Chip 一致(micro 字号 + pill 圆角 + token 配色)。
-        Row({ space: Space.sm }) {
-          this.langChip($r('app.string.language_system'), LANG_SYSTEM)
-          this.langChip($r('app.string.language_zh'), LANG_ZH)
-          this.langChip($r('app.string.language_en'), LANG_EN)
-        }
-        .width('100%')
+        // 整行可选、行高与设置页其它行一致(KeyValueRow 的 touchTarget), 选中的画勾。
+        this.langRow($r('app.string.language_system'), LANG_SYSTEM)
+        Divider().color(Palette.divider).strokeWidth(0.5)
+        this.langRow($r('app.string.language_zh'), LANG_ZH)
+        Divider().color(Palette.divider).strokeWidth(0.5)
+        this.langRow($r('app.string.language_en'), LANG_EN)
       }
     }
     .width('100%')
   }
 
   @Builder
-  langChip(label: ResourceStr, pref: string) {
-    Text(label)
-      .fontSize(Type.micro)
-      .lineHeight(Type.microLine)
-      .padding({ left: Space.md, right: Space.md, top: Space.xs, bottom: Space.xs })
-      .borderRadius(Radius.pill)
-      .backgroundColor(this.langBg(pref))
-      .fontColor(this.langFg(pref))
-      .onClick(() => {
-        this.pickLanguage(pref)
-      })
+  langRow(label: ResourceStr, pref: string) {
+    Row({ space: Space.sm }) {
+      Text(label)
+        .fontSize(Type.body)
+        .fontColor(Palette.textPrimary)
+        .layoutWeight(1)
+      if (this.langPref === pref) {
+        SymbolGlyph(Icon.pass)
+          .fontSize(Size.iconInline)
+          .fontColor([Palette.accentIcon])
+      }
+    }
+    .width('100%')
+    .constraintSize({ minHeight: Size.touchTarget })
+    .alignItems(VerticalAlign.Center)
+    .onClick(() => {
+      this.pickLanguage(pref)
+    })
   }
 
   @Builder
-  selfTestPage() {
+  diagnosticsPage() {
     Column({ space: Space.lg }) {
+      Text($r('app.string.set_group_diagnostics_desc'))
+        .fontSize(Type.caption)
+        .fontColor(Palette.textSecondary)
+        .lineHeight(Type.captionLine)
+        .width('100%')
+
       Card() {
         SectionHead({
           title: $r('app.string.set_self_test'),
@@ -796,21 +725,7 @@ export struct SettingsView {
             this.runDiagnostics()
           }
         })
-        this.diagMetaRow()
-        if (this.diagBusy) {
-          Row({ space: Space.sm }) {
-            LoadingProgress()
-              .width(Size.iconAction)
-              .height(Size.iconAction)
-              .color(Palette.accentIcon)
-            Text(this.diagStage)
-              .fontSize(Type.caption)
-              .fontColor(Palette.textSecondary)
-              .layoutWeight(1)
-          }
-          .width('100%')
-          .alignItems(VerticalAlign.Center)
-        }
+        this.diagProgressRow()
         if (hasDiag(this.coreResult)) {
           DiagSection({ title: $r('app.string.diag_core'), raw: this.coreResult })
         }
@@ -820,15 +735,8 @@ export struct SettingsView {
         if (hasDiag(this.netResult)) {
           DiagSection({ title: $r('app.string.diag_net'), raw: this.netResult })
         }
-        this.diagCopyRow()
       }
-    }
-    .width('100%')
-  }
 
-  @Builder
-  controlTestPage() {
-    Column({ space: Space.lg }) {
       Card() {
         SectionHead({
           title: $r('app.string.set_control_test'),
@@ -841,14 +749,72 @@ export struct SettingsView {
           disabled: this.diagBusy,
           action: (): void => this.startControlTest()
         })
-        this.diagMetaRow()
         if (hasDiag(this.controlResult)) {
           DiagSection({ title: $r('app.string.diag_control'), raw: this.controlResult })
         }
-        this.diagCopyRow()
+      }
+
+      Card() {
+        SectionHead({
+          title: $r('app.string.set_dns_test'),
+          desc: $r('app.string.set_dns_test_desc')
+        })
+        if (!this.tunnelUpForProbeHint()) {
+          Text($r('app.string.set_dns_needs_tunnel'))
+            .fontSize(Type.micro)
+            .fontColor(Palette.warn)
+            .width('100%')
+        }
+        FormField({
+          label: $r('app.string.set_dns_name'),
+          placeholder: 'xxx.mesh.example.com',
+          hint: $r('app.string.set_dns_name_hint'),
+          value: $dnsProbeName
+        })
+        ActionButton({
+          label: this.dnsProbePending ? $r('app.string.set_dns_running') : $r('app.string.set_dns_run'),
+          variant: ButtonVariant.Neutral,
+          symbol: Icon.dns,
+          loading: this.dnsProbePending,
+          disabled: this.dnsProbePending,
+          action: (): void => this.runDnsProbe()
+        })
+        if (this.dnsProbeResult !== '') {
+          Text(this.dnsProbeResult)
+            .fontSize(Type.micro)
+            .fontColor(Palette.textTertiary)
+            .lineHeight(Type.microLine)
+            .width('100%')
+            .copyOption(CopyOptions.LocalDevice)
+        }
+      }
+
+      if (this.diagRunText !== '' || hasDiag(this.allDiagText())) {
+        Card() {
+          this.diagMetaRow()
+          this.diagCopyRow()
+        }
       }
     }
     .width('100%')
+  }
+
+  @Builder
+  diagProgressRow() {
+    if (this.diagBusy) {
+      Row({ space: Space.sm }) {
+        LoadingProgress()
+          .width(Size.iconAction)
+          .height(Size.iconAction)
+          .color(Palette.accentIcon)
+        Text(this.diagStage)
+          .fontSize(Type.caption)
+          .fontColor(Palette.textSecondary)
+          .layoutWeight(1)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+    }
   }
 
   @Builder
@@ -895,41 +861,6 @@ export struct SettingsView {
   }
 
   @Builder
-  dnsProbePage() {
-    Column({ space: Space.lg }) {
-      Card() {
-        SectionHead({
-          title: $r('app.string.set_dns_test'),
-          desc: $r('app.string.set_dns_test_desc')
-        })
-        FormField({
-          label: $r('app.string.set_dns_name'),
-          placeholder: 'xxx.mesh.example.com',
-          hint: $r('app.string.set_dns_name_hint'),
-          value: $dnsProbeName
-        })
-        ActionButton({
-          label: this.dnsProbePending ? $r('app.string.set_dns_running') : $r('app.string.set_dns_run'),
-          variant: ButtonVariant.Neutral,
-          symbol: Icon.dns,
-          loading: this.dnsProbePending,
-          disabled: this.dnsProbePending,
-          action: (): void => this.runDnsProbe()
-        })
-        if (this.dnsProbeResult !== '') {
-          Text(this.dnsProbeResult)
-            .fontSize(Type.micro)
-            .fontColor(Palette.textTertiary)
-            .lineHeight(Type.microLine)
-            .width('100%')
-            .copyOption(CopyOptions.LocalDevice)
-        }
-      }
-    }
-    .width('100%')
-  }
-
-  @Builder
   aboutPage() {
     Column({ space: Space.lg }) {
       Card() {
@@ -968,13 +899,6 @@ export struct SettingsView {
         .width('100%')
         .alignItems(VerticalAlign.Top)
       }
-
-      ActionButton({
-        label: $r('app.string.about_clear_all'),
-        variant: ButtonVariant.Danger,
-        symbol: Icon.trash,
-        action: (): void => this.confirmClear()
-      })
     }
     .width('100%')
   }
