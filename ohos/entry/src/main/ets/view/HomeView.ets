@@ -10,6 +10,7 @@ import {
   HEART_STALE_MS
 } from '../core/TunnelStatusStore'
 import { TunnelControl } from '../core/TunnelControl'
+import { textOf } from '../common/Locale'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { Card, SectionHead, ActionButton, KeyValueRow, StatusDot, ButtonVariant } from '../common/Components'
 import { Palette, Type, Space, Radius, Size, Icon, Tone, toneIcon } from '../common/Theme'
@@ -26,8 +27,8 @@ const MAX_AUTO_RECONNECT = 3
 export struct HomeView {
   @Link @Watch('onTabChange') activeTab: number
   @State status: ArkMeshStatus = ArkMeshStatus.DISCONNECTED
-  @State statusMessage: string = '未连接'
-  @State statusDetail: string = ''
+  @State statusMessage: ResourceStr = $r('app.string.home_not_connected')
+  @State statusDetail: ResourceStr = ''
   @State failDetail: string = ''
   @State failExpanded: boolean = false
   @State loginUrl: string = ''
@@ -73,13 +74,13 @@ export struct HomeView {
     }
     if (!this.configured()) {
       this.status = ArkMeshStatus.ERROR
-      this.statusMessage = '还没有配置'
-      this.statusDetail = '请先在"设置"里填写控制面地址和预授权密钥'
+      this.statusMessage = $r('app.string.home_not_configured')
+      this.statusDetail = $r('app.string.home_configure_hint')
       return
     }
     this.status = ArkMeshStatus.CONNECTING
-    this.statusMessage = '正在连接'
-    this.statusDetail = '正在与服务器握手, 通常需要十几秒'
+    this.statusMessage = $r('app.string.home_connecting')
+    this.statusDetail = $r('app.string.home_handshaking')
     this.failDetail = ''
     this.failExpanded = false
     this.loginUrl = ''
@@ -92,7 +93,7 @@ export struct HomeView {
       })
       .catch((e: Error) => {
         this.status = ArkMeshStatus.ERROR
-        this.statusMessage = '连接失败'
+        this.statusMessage = $r('app.string.home_connect_failed')
         this.statusDetail = e.message
         this.pendingStartAt = 0
         console.error('[GoTunnel] VPN 扩展启动失败: ' + e.message)
@@ -103,15 +104,15 @@ export struct HomeView {
     this.pendingStartAt = 0
     this.reconnectTries = 0
     storageUtils.setString('wantConnected', '0')
-    this.statusMessage = '正在断开'
-    this.statusDetail = '正在通知扩展进程释放隧道'
+    this.statusMessage = $r('app.string.home_disconnecting')
+    this.statusDetail = $r('app.string.home_releasing')
     TunnelControl.stop()
       .then(() => {
         console.info('[GoTunnel] 已请求停止 VPN 扩展')
       })
       .catch((e: Error) => {
         this.status = ArkMeshStatus.ERROR
-        this.statusMessage = '断开失败'
+        this.statusMessage = $r('app.string.home_disconnect_failed')
         this.statusDetail = e.message
         console.error('[GoTunnel] 停止 VPN 扩展失败: ' + e.message)
       })
@@ -169,15 +170,15 @@ export struct HomeView {
     const snap: TunnelSnapshot | null = store.read()
     if (snap === null) {
       this.staleHits = 0
-      this.showNoTunnel('未连接')
+      this.showNoTunnel($r('app.string.home_not_connected'))
       return
     }
     if (snap.core.state === 'stopped') {
       this.staleHits = 0
       if (this.wantsConnection()) {
-        this.autoReconnect('隧道进程被系统结束')
+        this.autoReconnect($r('app.string.home_reason_ext_killed'))
       } else {
-        this.showNoTunnel('已断开')
+        this.showNoTunnel($r('app.string.home_disconnected'))
       }
       return
     }
@@ -190,16 +191,16 @@ export struct HomeView {
       const heart: TunnelHeart | null = store.readHeart()
       if (heart !== null && Date.now() - heart.at < HEART_STALE_MS) {
         if (this.status === ArkMeshStatus.CONNECTED || this.status === ArkMeshStatus.CONNECTING) {
-          this.statusDetail = `状态刷新已延迟 ${goneSecs}s(后台进程仍在, pid=${heart.pid})`
+          this.statusDetail = $r('app.string.home_status_lagging', goneSecs, heart.pid)
           return
         }
       }
       if (this.wantsConnection()) {
-        this.autoReconnect(`隧道进程 ${goneSecs}s 无心跳`)
+        this.autoReconnect($r('app.string.home_reason_no_heartbeat', goneSecs))
         return
       }
-      this.showNoTunnel('隧道已停止',
-        `后台隧道进程 ${goneSecs}s 没有更新状态也没有心跳, 进程已经不在了; 重新点连接即可恢复`)
+      this.showNoTunnel($r('app.string.home_tunnel_stopped'),
+        $r('app.string.home_tunnel_stopped_desc', goneSecs))
       return
     }
 
@@ -208,8 +209,8 @@ export struct HomeView {
     const core: GoCoreStatus = snap.core
     if (core.state === 'up') {
       this.status = ArkMeshStatus.CONNECTED
-      this.statusMessage = '已连接'
-      this.statusDetail = '流量已进入你的私有网络'
+      this.statusMessage = $r('app.string.home_connected')
+      this.statusDetail = $r('app.string.home_traffic_in')
       this.failDetail = ''
       this.failExpanded = false
       this.loginUrl = ''
@@ -241,8 +242,8 @@ export struct HomeView {
     // 控制面注册完了、IP 拿到了, 但设备流量还没接进隧道(建隧第 1 步与第 3 步之间)。
     if (core.state === 'registered') {
       this.status = ArkMeshStatus.CONNECTING
-      this.statusMessage = '正在接入设备流量'
-      this.statusDetail = '设备已在网络上注册完成, 正在把本机流量接进隧道'
+      this.statusMessage = $r('app.string.home_attaching')
+      this.statusDetail = $r('app.string.home_attaching_desc')
       this.failDetail = ''
       this.loginUrl = ''
       return
@@ -251,8 +252,10 @@ export struct HomeView {
     if (core.state === 'failed') {
       const kind: string = core.failKind !== undefined ? core.failKind : 'unknown'
       this.status = ArkMeshStatus.ERROR
-      this.statusMessage = kind === 'needs_login' ? '需要完成登录' : '连接失败'
-      this.statusDetail = core.error !== undefined && core.error !== '' ? core.error : '隧道未能建立'
+      this.statusMessage = kind === 'needs_login'
+        ? $r('app.string.home_needs_login') : $r('app.string.home_connect_failed')
+      this.statusDetail = core.error !== undefined && core.error !== ''
+        ? core.error : $r('app.string.home_tunnel_failed')
       this.loginUrl = kind === 'needs_login' && core.authUrl !== undefined ? core.authUrl : ''
       const attempt: string = this.describeAttempt(core)
       const trail: string = this.describeEventTrail()
@@ -262,54 +265,61 @@ export struct HomeView {
 
     this.status = ArkMeshStatus.CONNECTING
     const ms: number = core.elapsedMs !== undefined ? core.elapsedMs : 0
-    const waited: string = ms > 1500 ? `已用 ${Math.round(ms / 1000)}s` : ''
+    const elapsedSec: number = Math.round(ms / 1000)
+    const hasElapsed: boolean = ms > 1500
     if (core.state === 'boot') {
       // 扩展进程活着, Go 核心还在 dlopen + 运行时初始化
-      this.statusMessage = '正在加载核心'
-      this.statusDetail = '首次安装后这一趟最慢, 请稍候'
+      this.statusMessage = $r('app.string.home_loading_core')
+      this.statusDetail = $r('app.string.home_loading_core_desc')
       return
     }
     if (core.state === 'starting') {
       const backend: string = core.backendState !== undefined ? core.backendState : ''
-      this.statusMessage = '正在注册设备'
-      if (waited !== '' && backend !== '') {
-        this.statusDetail = `与服务器握手中, 服务端状态 ${backend}, ${waited}`
-      } else if (waited !== '') {
-        this.statusDetail = `正在与服务器握手, ${waited}`
+      this.statusMessage = $r('app.string.home_registering')
+      if (hasElapsed && backend !== '') {
+        this.statusDetail = $r('app.string.home_registering_backend', backend, elapsedSec)
+      } else if (hasElapsed) {
+        this.statusDetail = $r('app.string.home_registering_elapsed', elapsedSec)
       } else {
-        this.statusDetail = '正在与服务器握手, 通常需要十几秒'
+        this.statusDetail = $r('app.string.home_handshaking')
       }
       return
     }
     if (core.state === 'reattaching') {
-      this.statusMessage = '正在重建隧道'
-      this.statusDetail = waited !== '' ? `把设备流量接进隧道, ${waited}` : '把设备流量接进隧道'
+      this.statusMessage = $r('app.string.home_rebuilding')
+      this.statusDetail = hasElapsed
+        ? $r('app.string.home_rebuilding_elapsed', elapsedSec) : $r('app.string.home_rebuilding_desc')
       return
     }
-    this.statusMessage = '正在启动'
-    this.statusDetail = '扩展进程已就绪, 等待隧道建立'
+    this.statusMessage = $r('app.string.home_starting')
+    this.statusDetail = $r('app.string.home_starting_desc')
   }
 
   // 一键复制交回来的东西。
   private describeAttempt(core: GoCoreStatus): string {
     const lines: string[] = []
     const ms: number = core.elapsedMs !== undefined ? core.elapsedMs : 0
-    const backend: string = core.backendState !== undefined ? core.backendState : '(未知)'
+    const backend: string = core.backendState !== undefined && core.backendState !== ''
+      ? core.backendState : this.tr($r('app.string.home_unknown'))
     const kind: string = core.failKind !== undefined ? core.failKind : 'unknown'
-    lines.push(`后端状态=${backend} 用时=${Math.round(ms / 1000)}s 失败种类=${kind}`)
+    lines.push(this.tr($r('app.string.home_attempt_summary', backend, Math.round(ms / 1000), kind)))
     const health: string[] = core.health !== undefined ? core.health : []
     for (const h of health) {
-      lines.push(`健康告警: ${h}`)
+      lines.push(this.tr($r('app.string.home_health_line', h)))
     }
     const logs: string[] = core.logs !== undefined ? core.logs : []
     if (logs.length > 0) {
       const from: number = logs.length > 12 ? logs.length - 12 : 0
-      lines.push(`--- 核心日志(共 ${logs.length} 行, 显示最后 ${logs.length - from} 行) ---`)
+      lines.push(this.tr($r('app.string.home_logs_head', logs.length, logs.length - from)))
       for (let i = from; i < logs.length; i++) {
         lines.push(logs[i])
       }
     }
     return lines.join('\n')
+  }
+
+  private tr(value: ResourceStr): string {
+    return textOf(this.getUIContext().getHostContext(), value)
   }
 
   private describeEventTrail(): string {
@@ -323,19 +333,19 @@ export struct HomeView {
     }
     const from: number = events.length > 8 ? events.length - 8 : 0
     const tail: string[] = events.slice(from)
-    return `--- 事件流水(最后 ${tail.length} 条) ---\n${tail.join('\n')}`
+    return `${this.tr($r('app.string.home_trail_head', tail.length))}\n${tail.join('\n')}`
   }
 
   private wantsConnection(): boolean {
     return storageUtils.getString('wantConnected', '0') === '1'
   }
 
-  private autoReconnect(reason: string): void {
+  private autoReconnect(reason: ResourceStr): void {
+    const reasonText: string = this.tr(reason)
     if (this.reconnectTries >= MAX_AUTO_RECONNECT) {
       this.status = ArkMeshStatus.ERROR
-      this.statusMessage = '隧道反复中断'
-      this.statusDetail = `已自动重连 ${this.reconnectTries} 次仍未挂上(${reason}), ` +
-        '先跑诊断, 或到设置里确认服务器地址与密钥'
+      this.statusMessage = $r('app.string.home_reconnect_exhausted')
+      this.statusDetail = $r('app.string.home_reconnect_exhausted_desc', this.reconnectTries, reasonText)
       const trail: string = this.describeEventTrail()
       this.failDetail = trail
       return
@@ -346,43 +356,43 @@ export struct HomeView {
     this.failDetail = ''
     this.loginUrl = ''
     this.status = ArkMeshStatus.CONNECTING
-    this.statusMessage = '正在自动重连'
-    this.statusDetail = `隧道中断了(${reason}), 正在自动重连 第 ${this.reconnectTries}/${MAX_AUTO_RECONNECT} 次`
-    console.warn(`[HomeView] 自动重连 ${this.reconnectTries}/${MAX_AUTO_RECONNECT}: ${reason}`)
+    this.statusMessage = $r('app.string.home_auto_reconnecting')
+    this.statusDetail = $r('app.string.home_auto_reconnect_desc',
+      reasonText, this.reconnectTries, MAX_AUTO_RECONNECT)
+    console.warn(`[HomeView] 自动重连 ${this.reconnectTries}/${MAX_AUTO_RECONNECT}: ${reasonText}`)
     TunnelControl.start()
       .then(() => {
         console.info('[HomeView] 自动重连已拉起扩展进程')
       })
       .catch((e: Error) => {
         this.status = ArkMeshStatus.ERROR
-        this.statusMessage = '自动重连失败'
+        this.statusMessage = $r('app.string.home_auto_reconnect_failed')
         this.statusDetail = e.message
         this.pendingStartAt = 0
       })
   }
 
-  private showNoTunnel(msg: string, reason: string = ''): void {
+  private showNoTunnel(msg: ResourceStr, reason: ResourceStr = ''): void {
     if (this.pendingStartAt !== 0) {
       const waited: number = Date.now() - this.pendingStartAt
       if (waited < START_GRACE_MS) {
         this.status = ArkMeshStatus.CONNECTING
-        this.statusMessage = '正在启动隧道'
-        this.statusDetail = '正在拉起后台扩展进程'
+        this.statusMessage = $r('app.string.home_starting_tunnel')
+        this.statusDetail = $r('app.string.home_starting_tunnel_desc')
         return
       }
       const secs: number = Math.round(waited / 1000)
       this.pendingStartAt = 0
       this.status = ArkMeshStatus.ERROR
-      this.statusMessage = '连接失败'
-      this.statusDetail = `后台隧道进程 ${secs}s 内没有响应, 这次没能拉起。请再点一次连接; ` +
-        '若反复如此, 先看诊断里"核心/网络检测"两项'
+      this.statusMessage = $r('app.string.home_connect_failed')
+      this.statusDetail = $r('app.string.home_no_response', secs)
       this.failDetail = ''
       this.loginUrl = ''
       return
     }
     this.status = ArkMeshStatus.DISCONNECTED
     this.statusMessage = msg
-    this.statusDetail = reason !== '' ? reason : '连接后可以访问私有网络里的其他设备'
+    this.statusDetail = reason !== '' ? reason : $r('app.string.home_idle_hint')
     this.failDetail = ''
     this.failExpanded = false
     this.loginUrl = ''
@@ -416,24 +426,26 @@ export struct HomeView {
     }
   }
 
-  private errorCardTitle(): string {
+  private errorCardTitle(): ResourceStr {
     if (this.loginUrl !== '') {
-      return '这台服务器要求浏览器登录'
+      return $r('app.string.home_login_title')
     }
-    if (this.statusMessage === '隧道反复中断' || this.statusMessage === '自动重连失败') {
-      return '隧道断了, 自动重连也没接上'
+    const message: string = this.tr(this.statusMessage)
+    if (message === this.tr($r('app.string.home_reconnect_exhausted'))
+      || message === this.tr($r('app.string.home_auto_reconnect_failed'))) {
+      return $r('app.string.home_reconnect_failed_title')
     }
-    return '连接没有成功'
+    return $r('app.string.home_failed_title')
   }
 
-  private connectLabel(): string {
+  private connectLabel(): ResourceStr {
     if (this.status === ArkMeshStatus.CONNECTED) {
-      return '断开连接'
+      return $r('app.string.home_btn_disconnect')
     }
     if (this.status === ArkMeshStatus.CONNECTING) {
-      return '取消连接'
+      return $r('app.string.home_btn_cancel')
     }
-    return '连接'
+    return $r('app.string.home_btn_connect')
   }
 
   private connectVariant(): ButtonVariant {
@@ -442,16 +454,16 @@ export struct HomeView {
       : ButtonVariant.Neutral
   }
 
-  private copy(value: string, what: string): void {
+  private copy(value: string, what: ResourceStr): void {
     if (value === '') {
       return
     }
     copyText(value)
-      .then(() => this.toast(`${what}已复制`))
-      .catch((e: Error) => this.toast('复制失败: ' + e.message))
+      .then(() => this.toast($r('app.string.home_copied', this.tr(what))))
+      .catch((e: Error) => this.toast($r('app.string.home_copy_failed', e.message)))
   }
 
-  private toast(msg: string): void {
+  private toast(msg: ResourceStr): void {
     try {
       this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 })
     } catch (err) {
@@ -535,8 +547,8 @@ export struct HomeView {
                   .fontWeight(FontWeight.Medium)
                   .fontColor(Palette.textPrimary)
                 Text(this.loginUrl !== ''
-                  ? '把登录链接复制到任意浏览器里完成登录, 再回到本页看状态。'
-                  : '先跑一遍诊断, 能分清是地址填错了、网络不通, 还是核心没跑起来。')
+                  ? $r('app.string.home_login_hint')
+                  : $r('app.string.home_failed_hint'))
                   .fontSize(Type.caption)
                   .fontColor(Palette.textSecondary)
                   .lineHeight(Type.captionLine)
@@ -549,15 +561,15 @@ export struct HomeView {
 
             if (this.loginUrl !== '') {
               ActionButton({
-                label: '复制登录链接',
+                label: $r('app.string.home_copy_login_link'),
                 variant: ButtonVariant.Primary,
                 symbol: Icon.copy,
-                action: (): void => this.copy(this.loginUrl, '登录链接')
+                action: (): void => this.copy(this.loginUrl, $r('app.string.home_login_link_label'))
               })
             }
 
             ActionButton({
-              label: '查看诊断',
+              label: $r('app.string.home_view_diag'),
               variant: ButtonVariant.Neutral,
               symbol: Icon.diagnostics,
               action: (): void => {
@@ -568,7 +580,7 @@ export struct HomeView {
 
             if (this.failDetail !== '') {
               Row({ space: Space.xs }) {
-                Text(this.failExpanded ? '收起失败细节' : '查看失败细节')
+                Text(this.failExpanded ? $r('app.string.home_detail_hide') : $r('app.string.home_detail_show'))
                   .fontSize(Type.caption)
                   .fontColor(Palette.accentText)
                   .onClick(() => {
@@ -590,10 +602,10 @@ export struct HomeView {
                     .width('100%')
                     .copyOption(CopyOptions.LocalDevice)
                   ActionButton({
-                    label: '复制细节',
+                    label: $r('app.string.home_detail_copy'),
                     variant: ButtonVariant.Neutral,
                     symbol: Icon.copy,
-                    action: (): void => this.copy(this.failDetail, '失败细节')
+                    action: (): void => this.copy(this.failDetail, $r('app.string.home_detail_label'))
                   })
                 }
                 .width('100%')
@@ -605,24 +617,24 @@ export struct HomeView {
         // ==== 连接信息 ====
         if (this.status === ArkMeshStatus.CONNECTED) {
           Card() {
-            SectionHead({ title: '连接信息', desc: '点一下带复制图标的行可以直接复制。' })
+            SectionHead({ title: $r('app.string.home_conn_info'), desc: $r('app.string.home_conn_info_desc') })
             KeyValueRow({
-              label: '本机 IP',
-              value: this.meshIP !== '' ? this.meshIP : '未分配',
+              label: $r('app.string.home_local_ip'),
+              value: this.meshIP !== '' ? this.meshIP : $r('app.string.home_unassigned'),
               copyable: this.meshIP !== '',
-              onCopy: (): void => this.copy(this.meshIP, '本机 IP ')
+              onCopy: (): void => this.copy(this.meshIP, $r('app.string.home_local_ip'))
             })
             if (this.dnsName !== '') {
               KeyValueRow({
-                label: '设备域名',
+                label: $r('app.string.home_device_domain'),
                 value: this.dnsName,
                 copyable: true,
-                onCopy: (): void => this.copy(this.dnsName, '设备域名')
+                onCopy: (): void => this.copy(this.dnsName, $r('app.string.home_device_domain'))
               })
             }
             Divider().color(Palette.divider).strokeWidth(0.5)
             KeyValueRow({
-              label: '在线节点',
+              label: $r('app.string.home_online_nodes'),
               value: `${this.onlineCount} / ${this.peerTotal}`,
               arrow: true,
               onTap: (): void => {
@@ -630,8 +642,8 @@ export struct HomeView {
               }
             })
             KeyValueRow({
-              label: '出口节点',
-              value: this.exitNodeName !== '' ? this.exitNodeName : '未启用',
+              label: $r('app.string.home_exit_node'),
+              value: this.exitNodeName !== '' ? this.exitNodeName : $r('app.string.home_exit_off'),
               valueTone: this.exitNodeName !== '' ? Tone.Accent : Tone.Neutral,
               arrow: true,
               onTap: (): void => {
@@ -644,11 +656,11 @@ export struct HomeView {
         if (!this.configured()) {
           Card() {
             SectionHead({
-              title: '还没有配置服务器',
-              desc: '填写自建控制面的地址和预授权密钥之后才能连接。'
+              title: $r('app.string.home_no_server_title'),
+              desc: $r('app.string.home_no_server_desc'),
             })
             ActionButton({
-              label: '去设置',
+              label: $r('app.string.home_go_settings'),
               variant: ButtonVariant.Primary,
               symbol: Icon.tabSettings,
               action: (): void => {
@@ -664,7 +676,7 @@ export struct HomeView {
             SymbolGlyph(Icon.secure)
               .fontSize(Size.iconInline)
               .fontColor([toneIcon(Tone.Ok)])
-            Text('端到端加密已启用, 流量只在你的设备之间直连')
+            Text($r('app.string.home_e2e_on'))
               .fontSize(Type.micro)
               .fontColor(Palette.textTertiary)
               .layoutWeight(1)

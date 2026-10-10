@@ -1,67 +1,524 @@
 {
   "string": [
-    { "name": "module_desc", "value": "ArkMesh 鸿蒙版客户端" },
-    { "name": "EntryAbility_desc", "value": "ArkMesh 鸿蒙版客户端" },
-    { "name": "EntryAbility_label", "value": "ArkMesh" },
-    { "name": "ArkMeshVpnAbility_desc", "value": "ArkMesh VPN 扩展能力" },
-
-    { "name": "tab_overview", "value": "概览" },
-    { "name": "tab_nodes", "value": "节点" },
-    { "name": "tab_settings", "value": "设置" },
-
-    { "name": "settings_language", "value": "语言" },
-    { "name": "settings_language_desc", "value": "选择界面语言, 切换后立即生效。" },
-    { "name": "language_system", "value": "跟随系统" },
-    { "name": "language_zh", "value": "简体中文" },
-    { "name": "language_en", "value": "English" },
-    { "name": "language_saved_toast", "value": "语言已切换" },
-
-    { "name": "set_group_connection", "value": "连接配置" },
-    { "name": "set_group_diagnostics", "value": "诊断与测试" },
-    { "name": "set_group_diagnostics_desc", "value": "连不上的时候用这里定位问题。" },
-
-    { "name": "set_server", "value": "控制面地址" },
-    { "name": "set_server_hint", "value": "自建 Headscale 的 HTTPS 地址。" },
-    { "name": "set_authkey", "value": "预授权密钥" },
-    { "name": "set_authkey_placeholder", "value": "粘贴预认证密钥" },
-    { "name": "set_authkey_hint", "value": "在 Headscale 控制台生成, 注册时用一次。" },
-    { "name": "set_connection_desc", "value": "填写你要接入的私有网络, 三项一起保存。" },
-    { "name": "set_device_name", "value": "设备名称" },
-    { "name": "set_device_hint", "value": "在 Headscale 控制台里显示的名字, 改名后下次连接生效。" },
-    { "name": "set_save", "value": "保存设置" },
-    { "name": "set_saved", "value": "已保存" },
-
-    { "name": "set_self_test", "value": "本机检测" },
-    { "name": "set_self_test_desc", "value": "依次跑核心自检、接口探测和到服务器的网络检测。网络检测最坏约 1 分钟, 期间界面不会卡住。" },
-    { "name": "set_run_self_test", "value": "运行本机检测" },
-    { "name": "set_control_test", "value": "控制面连通测试" },
-    { "name": "set_control_test_desc", "value": "只让 Go 核心接上控制面, 不建 VPN。用来区分\"控制面连不上\"和\"VPN 建不起来\"。" },
-    { "name": "set_run_control_test", "value": "发起控制面测试" },
-    { "name": "set_dns_test", "value": "MagicDNS 解析测试" },
-    { "name": "set_dns_test_desc", "value": "连接后测试 mesh 主机名能否解析。留空则自动测本机名和一个在线节点, 走的是和浏览器访问同一条路径。" },
-    { "name": "set_dns_needs_tunnel", "value": "这一项要在连接之后测: 隧道没起来时 mesh 名字本来就解析不了。" },
-    { "name": "set_dns_name", "value": "要解析的名字" },
-    { "name": "set_dns_name_hint", "value": "留空则自动选目标。" },
-    { "name": "set_dns_run", "value": "测试解析" },
-    { "name": "set_dns_running", "value": "测试中" },
-
-    { "name": "diag_core", "value": "核心与加密" },
-    { "name": "diag_ifprobe", "value": "网络接口读取" },
-    { "name": "diag_net", "value": "到服务器的网络" },
-    { "name": "diag_control", "value": "控制面启动" },
-    { "name": "diag_clear", "value": "清除结果" },
-    { "name": "diag_stale", "value": "结果已超过 5 分钟。换网络或改配置之后请重新运行, 别拿旧结论判断现在的状况。" },
-    { "name": "diag_copy_all", "value": "复制全部结果" },
-
-    { "name": "set_about", "value": "关于" },
-    { "name": "about_intro", "value": "ArkMesh 是面向 HarmonyOS 的私有组网客户端。它通过 WireGuard 加密隧道与 Noise 控制面协议, 把本机接入你自建的 Headscale 网络, 实现设备间点对点互通、MagicDNS 内网解析与出口节点切换。" },
-    { "name": "about_quickstart", "value": "快速开始" },
-    { "name": "about_step1", "value": "在\"控制面地址\"和\"预授权密钥\"里填好你的自建网络" },
-    { "name": "about_step2", "value": "回到\"概览\"点连接, 加入你的私有网络" },
-    { "name": "about_step3", "value": "需要换出口 IP 时, 在\"节点\"里选一个出口节点" },
-    { "name": "about_version", "value": "版本" },
-    { "name": "about_protocol", "value": "组网协议" },
-    { "name": "about_local_only", "value": "配置与密钥仅保存在本机, 不上传至任何第三方服务器。" },
-    { "name": "about_clear_all", "value": "清除所有数据" }
+    {
+      "name": "module_desc",
+      "value": "ArkMesh 鸿蒙版客户端"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "ArkMesh 鸿蒙版客户端"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "ArkMesh"
+    },
+    {
+      "name": "ArkMeshVpnAbility_desc",
+      "value": "ArkMesh VPN 扩展能力"
+    },
+    {
+      "name": "tab_overview",
+      "value": "概览"
+    },
+    {
+      "name": "tab_nodes",
+      "value": "节点"
+    },
+    {
+      "name": "tab_settings",
+      "value": "设置"
+    },
+    {
+      "name": "settings_language",
+      "value": "语言"
+    },
+    {
+      "name": "settings_language_desc",
+      "value": "选择界面语言, 切换后立即生效。"
+    },
+    {
+      "name": "language_system",
+      "value": "跟随系统"
+    },
+    {
+      "name": "language_zh",
+      "value": "简体中文"
+    },
+    {
+      "name": "language_en",
+      "value": "English"
+    },
+    {
+      "name": "language_saved_toast",
+      "value": "语言已切换"
+    },
+    {
+      "name": "set_group_connection",
+      "value": "连接配置"
+    },
+    {
+      "name": "set_group_diagnostics",
+      "value": "诊断与测试"
+    },
+    {
+      "name": "set_group_diagnostics_desc",
+      "value": "连不上的时候用这里定位问题。"
+    },
+    {
+      "name": "set_server",
+      "value": "控制面地址"
+    },
+    {
+      "name": "set_server_hint",
+      "value": "自建 Headscale 的 HTTPS 地址。"
+    },
+    {
+      "name": "set_authkey",
+      "value": "预授权密钥"
+    },
+    {
+      "name": "set_authkey_placeholder",
+      "value": "粘贴预认证密钥"
+    },
+    {
+      "name": "set_authkey_hint",
+      "value": "在 Headscale 控制台生成, 注册时用一次。"
+    },
+    {
+      "name": "set_connection_desc",
+      "value": "填写你要接入的私有网络, 三项一起保存。"
+    },
+    {
+      "name": "set_device_name",
+      "value": "设备名称"
+    },
+    {
+      "name": "set_device_hint",
+      "value": "在 Headscale 控制台里显示的名字, 改名后下次连接生效。"
+    },
+    {
+      "name": "set_save",
+      "value": "保存设置"
+    },
+    {
+      "name": "set_saved",
+      "value": "已保存"
+    },
+    {
+      "name": "set_self_test",
+      "value": "本机检测"
+    },
+    {
+      "name": "set_self_test_desc",
+      "value": "依次跑核心自检、接口探测和到服务器的网络检测。网络检测最坏约 1 分钟, 期间界面不会卡住。"
+    },
+    {
+      "name": "set_run_self_test",
+      "value": "运行本机检测"
+    },
+    {
+      "name": "set_control_test",
+      "value": "控制面连通测试"
+    },
+    {
+      "name": "set_control_test_desc",
+      "value": "只让 Go 核心接上控制面, 不建 VPN。用来区分\"控制面连不上\"和\"VPN 建不起来\"。"
+    },
+    {
+      "name": "set_run_control_test",
+      "value": "发起控制面测试"
+    },
+    {
+      "name": "set_dns_test",
+      "value": "MagicDNS 解析测试"
+    },
+    {
+      "name": "set_dns_test_desc",
+      "value": "连接后测试 mesh 主机名能否解析。留空则自动测本机名和一个在线节点, 走的是和浏览器访问同一条路径。"
+    },
+    {
+      "name": "set_dns_needs_tunnel",
+      "value": "这一项要在连接之后测: 隧道没起来时 mesh 名字本来就解析不了。"
+    },
+    {
+      "name": "set_dns_name",
+      "value": "要解析的名字"
+    },
+    {
+      "name": "set_dns_name_hint",
+      "value": "留空则自动选目标。"
+    },
+    {
+      "name": "set_dns_run",
+      "value": "测试解析"
+    },
+    {
+      "name": "set_dns_running",
+      "value": "测试中"
+    },
+    {
+      "name": "diag_core",
+      "value": "核心与加密"
+    },
+    {
+      "name": "diag_ifprobe",
+      "value": "网络接口读取"
+    },
+    {
+      "name": "diag_net",
+      "value": "到服务器的网络"
+    },
+    {
+      "name": "diag_control",
+      "value": "控制面启动"
+    },
+    {
+      "name": "diag_clear",
+      "value": "清除结果"
+    },
+    {
+      "name": "diag_stale",
+      "value": "结果已超过 5 分钟。换网络或改配置之后请重新运行, 别拿旧结论判断现在的状况。"
+    },
+    {
+      "name": "diag_copy_all",
+      "value": "复制全部结果"
+    },
+    {
+      "name": "set_about",
+      "value": "关于"
+    },
+    {
+      "name": "about_intro",
+      "value": "ArkMesh 是面向 HarmonyOS 的私有组网客户端。它通过 WireGuard 加密隧道与 Noise 控制面协议, 把本机接入你自建的 Headscale 网络, 实现设备间点对点互通、MagicDNS 内网解析与出口节点切换。"
+    },
+    {
+      "name": "about_quickstart",
+      "value": "快速开始"
+    },
+    {
+      "name": "about_step1",
+      "value": "在\"控制面地址\"和\"预授权密钥\"里填好你的自建网络"
+    },
+    {
+      "name": "about_step2",
+      "value": "回到\"概览\"点连接, 加入你的私有网络"
+    },
+    {
+      "name": "about_step3",
+      "value": "需要换出口 IP 时, 在\"节点\"里选一个出口节点"
+    },
+    {
+      "name": "about_version",
+      "value": "版本"
+    },
+    {
+      "name": "about_protocol",
+      "value": "组网协议"
+    },
+    {
+      "name": "about_local_only",
+      "value": "配置与密钥仅保存在本机, 不上传至任何第三方服务器。"
+    },
+    {
+      "name": "about_clear_all",
+      "value": "清除所有数据"
+    },
+    {
+      "name": "home_not_connected",
+      "value": "未连接"
+    },
+    {
+      "name": "home_not_configured",
+      "value": "还没有配置"
+    },
+    {
+      "name": "home_configure_hint",
+      "value": "请先在\"设置\"里填写控制面地址和预授权密钥"
+    },
+    {
+      "name": "home_connecting",
+      "value": "正在连接"
+    },
+    {
+      "name": "home_handshaking",
+      "value": "正在与服务器握手, 通常需要十几秒"
+    },
+    {
+      "name": "home_connect_failed",
+      "value": "连接失败"
+    },
+    {
+      "name": "home_disconnecting",
+      "value": "正在断开"
+    },
+    {
+      "name": "home_releasing",
+      "value": "正在通知后台进程释放隧道"
+    },
+    {
+      "name": "home_disconnect_failed",
+      "value": "断开失败"
+    },
+    {
+      "name": "home_disconnected",
+      "value": "已断开"
+    },
+    {
+      "name": "home_connected",
+      "value": "已连接"
+    },
+    {
+      "name": "home_traffic_in",
+      "value": "流量已进入你的私有网络"
+    },
+    {
+      "name": "home_attaching",
+      "value": "正在接入设备流量"
+    },
+    {
+      "name": "home_attaching_desc",
+      "value": "设备已在网络上注册完成, 正在把本机流量接进隧道"
+    },
+    {
+      "name": "home_needs_login",
+      "value": "需要完成登录"
+    },
+    {
+      "name": "home_tunnel_failed",
+      "value": "隧道未能建立"
+    },
+    {
+      "name": "home_loading_core",
+      "value": "正在加载核心"
+    },
+    {
+      "name": "home_loading_core_desc",
+      "value": "首次安装后这一趟最慢, 请稍候"
+    },
+    {
+      "name": "home_registering",
+      "value": "正在注册设备"
+    },
+    {
+      "name": "home_registering_backend",
+      "value": "正在与服务器握手, 服务端状态 %1$s, 已用 %2$d 秒"
+    },
+    {
+      "name": "home_registering_elapsed",
+      "value": "正在与服务器握手, 已用 %d 秒"
+    },
+    {
+      "name": "home_rebuilding",
+      "value": "正在重建隧道"
+    },
+    {
+      "name": "home_rebuilding_desc",
+      "value": "正在把设备流量接进隧道"
+    },
+    {
+      "name": "home_rebuilding_elapsed",
+      "value": "正在把设备流量接进隧道, 已用 %d 秒"
+    },
+    {
+      "name": "home_starting",
+      "value": "正在启动"
+    },
+    {
+      "name": "home_starting_desc",
+      "value": "后台进程已就绪, 等待隧道建立"
+    },
+    {
+      "name": "home_starting_tunnel",
+      "value": "正在启动隧道"
+    },
+    {
+      "name": "home_starting_tunnel_desc",
+      "value": "正在拉起后台进程"
+    },
+    {
+      "name": "home_unknown",
+      "value": "未知"
+    },
+    {
+      "name": "home_attempt_summary",
+      "value": "后端状态=%1$s 用时=%2$d 秒 失败种类=%3$s"
+    },
+    {
+      "name": "home_health_line",
+      "value": "健康告警: %s"
+    },
+    {
+      "name": "home_logs_head",
+      "value": "--- 核心日志(共 %1$d 行, 显示最后 %2$d 行) ---"
+    },
+    {
+      "name": "home_trail_head",
+      "value": "--- 事件流水(最后 %d 条) ---"
+    },
+    {
+      "name": "home_tunnel_stopped",
+      "value": "隧道已停止"
+    },
+    {
+      "name": "home_tunnel_stopped_desc",
+      "value": "后台进程 %d 秒没有更新状态也没有心跳, 进程已经不在了; 重新点连接即可恢复"
+    },
+    {
+      "name": "home_status_lagging",
+      "value": "状态刷新已延迟 %1$d 秒(后台进程仍在, pid=%2$d)"
+    },
+    {
+      "name": "home_reason_ext_killed",
+      "value": "隧道进程被系统结束"
+    },
+    {
+      "name": "home_reason_no_heartbeat",
+      "value": "隧道进程 %d 秒无心跳"
+    },
+    {
+      "name": "home_no_response",
+      "value": "后台进程 %d 秒内没有响应, 这次没能拉起。请再点一次连接; 若反复如此, 先看诊断里的\"本机检测\""
+    },
+    {
+      "name": "home_idle_hint",
+      "value": "连接后可以访问私有网络里的其他设备"
+    },
+    {
+      "name": "home_auto_reconnecting",
+      "value": "正在自动重连"
+    },
+    {
+      "name": "home_auto_reconnect_desc",
+      "value": "隧道中断了(%1$s), 正在自动重连 第 %2$d/%3$d 次"
+    },
+    {
+      "name": "home_auto_reconnect_failed",
+      "value": "自动重连失败"
+    },
+    {
+      "name": "home_reconnect_exhausted",
+      "value": "隧道反复中断"
+    },
+    {
+      "name": "home_reconnect_exhausted_desc",
+      "value": "已自动重连 %1$d 次仍未挂上(%2$s), 先跑诊断, 或到设置里确认服务器地址与密钥"
+    },
+    {
+      "name": "home_login_title",
+      "value": "这台服务器要求浏览器登录"
+    },
+    {
+      "name": "home_reconnect_failed_title",
+      "value": "隧道断了, 自动重连也没接上"
+    },
+    {
+      "name": "home_failed_title",
+      "value": "连接没有成功"
+    },
+    {
+      "name": "home_btn_connect",
+      "value": "连接"
+    },
+    {
+      "name": "home_btn_cancel",
+      "value": "取消连接"
+    },
+    {
+      "name": "home_btn_disconnect",
+      "value": "断开连接"
+    },
+    {
+      "name": "home_copied",
+      "value": "%s已复制"
+    },
+    {
+      "name": "home_copy_failed",
+      "value": "复制失败: %s"
+    },
+    {
+      "name": "home_login_hint",
+      "value": "把登录链接复制到任意浏览器里完成登录, 再回到本页看状态。"
+    },
+    {
+      "name": "home_failed_hint",
+      "value": "先跑一遍诊断, 能分清是地址填错了、网络不通, 还是核心没跑起来。"
+    },
+    {
+      "name": "home_copy_login_link",
+      "value": "复制登录链接"
+    },
+    {
+      "name": "home_login_link_label",
+      "value": "登录链接 "
+    },
+    {
+      "name": "home_view_diag",
+      "value": "查看诊断"
+    },
+    {
+      "name": "home_detail_show",
+      "value": "查看失败细节"
+    },
+    {
+      "name": "home_detail_hide",
+      "value": "收起失败细节"
+    },
+    {
+      "name": "home_detail_copy",
+      "value": "复制细节"
+    },
+    {
+      "name": "home_detail_label",
+      "value": "失败细节 "
+    },
+    {
+      "name": "home_conn_info",
+      "value": "连接信息"
+    },
+    {
+      "name": "home_conn_info_desc",
+      "value": "点一下带复制图标的行可以直接复制。"
+    },
+    {
+      "name": "home_local_ip",
+      "value": "本机 IP"
+    },
+    {
+      "name": "home_unassigned",
+      "value": "未分配"
+    },
+    {
+      "name": "home_device_domain",
+      "value": "设备域名"
+    },
+    {
+      "name": "home_online_nodes",
+      "value": "在线节点"
+    },
+    {
+      "name": "home_exit_node",
+      "value": "出口节点"
+    },
+    {
+      "name": "home_exit_off",
+      "value": "未启用"
+    },
+    {
+      "name": "home_no_server_title",
+      "value": "还没有配置服务器"
+    },
+    {
+      "name": "home_no_server_desc",
+      "value": "填写自建控制面的地址和预授权密钥之后才能连接。"
+    },
+    {
+      "name": "home_go_settings",
+      "value": "去设置"
+    },
+    {
+      "name": "home_e2e_on",
+      "value": "端到端加密已启用"
+    }
   ]
 }

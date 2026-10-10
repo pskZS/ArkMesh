@@ -1,67 +1,524 @@
 {
   "string": [
-    { "name": "module_desc", "value": "ArkMesh client for HarmonyOS" },
-    { "name": "EntryAbility_desc", "value": "ArkMesh client for HarmonyOS" },
-    { "name": "EntryAbility_label", "value": "ArkMesh" },
-    { "name": "ArkMeshVpnAbility_desc", "value": "ArkMesh VPN extension" },
-
-    { "name": "tab_overview", "value": "Overview" },
-    { "name": "tab_nodes", "value": "Peers" },
-    { "name": "tab_settings", "value": "Settings" },
-
-    { "name": "settings_language", "value": "Language" },
-    { "name": "settings_language_desc", "value": "Pick the interface language. Applies immediately." },
-    { "name": "language_system", "value": "System default" },
-    { "name": "language_zh", "value": "简体中文" },
-    { "name": "language_en", "value": "English" },
-    { "name": "language_saved_toast", "value": "Language changed" },
-
-    { "name": "set_group_connection", "value": "Connection" },
-    { "name": "set_group_diagnostics", "value": "Diagnostics" },
-    { "name": "set_group_diagnostics_desc", "value": "Use these to find out why a connection failed." },
-
-    { "name": "set_server", "value": "Control server" },
-    { "name": "set_server_hint", "value": "HTTPS address of your self-hosted Headscale." },
-    { "name": "set_authkey", "value": "Pre-auth key" },
-    { "name": "set_authkey_placeholder", "value": "Paste the pre-auth key" },
-    { "name": "set_authkey_hint", "value": "Created in the Headscale console, used once at registration." },
-    { "name": "set_connection_desc", "value": "Describe the private network you want to join. All three fields are saved together." },
-    { "name": "set_device_name", "value": "Device name" },
-    { "name": "set_device_hint", "value": "The name shown in the Headscale console. Applies on the next connection." },
-    { "name": "set_save", "value": "Save" },
-    { "name": "set_saved", "value": "Saved" },
-
-    { "name": "set_self_test", "value": "Local checks" },
-    { "name": "set_self_test_desc", "value": "Runs the core self-test, the interface probe and the reachability check to your server. The network check can take up to a minute; the UI stays responsive." },
-    { "name": "set_run_self_test", "value": "Run local checks" },
-    { "name": "set_control_test", "value": "Control-plane test" },
-    { "name": "set_control_test_desc", "value": "Connects the Go core to the control plane without building a VPN. Tells \"cannot reach the control plane\" apart from \"cannot create the VPN\"." },
-    { "name": "set_run_control_test", "value": "Start control-plane test" },
-    { "name": "set_dns_test", "value": "MagicDNS lookup" },
-    { "name": "set_dns_test_desc", "value": "After connecting, tests whether mesh hostnames resolve. Leave empty to test your own name and one online peer — the same path a browser would take." },
-    { "name": "set_dns_needs_tunnel", "value": "Run this after connecting: without a tunnel the mesh name cannot resolve anyway." },
-    { "name": "set_dns_name", "value": "Name to resolve" },
-    { "name": "set_dns_name_hint", "value": "Leave empty to pick targets automatically." },
-    { "name": "set_dns_run", "value": "Test lookup" },
-    { "name": "set_dns_running", "value": "Testing" },
-
-    { "name": "diag_core", "value": "Core and crypto" },
-    { "name": "diag_ifprobe", "value": "Network interfaces" },
-    { "name": "diag_net", "value": "Reachability to server" },
-    { "name": "diag_control", "value": "Control plane" },
-    { "name": "diag_clear", "value": "Clear results" },
-    { "name": "diag_stale", "value": "These results are over 5 minutes old. Re-run after changing the network or the settings." },
-    { "name": "diag_copy_all", "value": "Copy all results" },
-
-    { "name": "set_about", "value": "About" },
-    { "name": "about_intro", "value": "ArkMesh is a private-network client for HarmonyOS. It joins your self-hosted Headscale network over a WireGuard tunnel and a Noise control plane, giving you peer-to-peer connectivity, MagicDNS resolution and exit-node routing." },
-    { "name": "about_quickstart", "value": "Getting started" },
-    { "name": "about_step1", "value": "Fill in the control server address and the pre-auth key" },
-    { "name": "about_step2", "value": "Go back to Overview and press Connect" },
-    { "name": "about_step3", "value": "To change your exit IP, pick an exit node under Peers" },
-    { "name": "about_version", "value": "Version" },
-    { "name": "about_protocol", "value": "Protocols" },
-    { "name": "about_local_only", "value": "Settings and keys stay on this device; nothing is uploaded to any third-party server." },
-    { "name": "about_clear_all", "value": "Erase all data" }
+    {
+      "name": "module_desc",
+      "value": "ArkMesh client for HarmonyOS"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "ArkMesh client for HarmonyOS"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "ArkMesh"
+    },
+    {
+      "name": "ArkMeshVpnAbility_desc",
+      "value": "ArkMesh VPN extension"
+    },
+    {
+      "name": "tab_overview",
+      "value": "Overview"
+    },
+    {
+      "name": "tab_nodes",
+      "value": "Peers"
+    },
+    {
+      "name": "tab_settings",
+      "value": "Settings"
+    },
+    {
+      "name": "settings_language",
+      "value": "Language"
+    },
+    {
+      "name": "settings_language_desc",
+      "value": "Pick the interface language. Applies immediately."
+    },
+    {
+      "name": "language_system",
+      "value": "System default"
+    },
+    {
+      "name": "language_zh",
+      "value": "简体中文"
+    },
+    {
+      "name": "language_en",
+      "value": "English"
+    },
+    {
+      "name": "language_saved_toast",
+      "value": "Language changed"
+    },
+    {
+      "name": "set_group_connection",
+      "value": "Connection"
+    },
+    {
+      "name": "set_group_diagnostics",
+      "value": "Diagnostics"
+    },
+    {
+      "name": "set_group_diagnostics_desc",
+      "value": "Use these to find out why a connection failed."
+    },
+    {
+      "name": "set_server",
+      "value": "Control server"
+    },
+    {
+      "name": "set_server_hint",
+      "value": "HTTPS address of your self-hosted Headscale."
+    },
+    {
+      "name": "set_authkey",
+      "value": "Pre-auth key"
+    },
+    {
+      "name": "set_authkey_placeholder",
+      "value": "Paste the pre-auth key"
+    },
+    {
+      "name": "set_authkey_hint",
+      "value": "Created in the Headscale console, used once at registration."
+    },
+    {
+      "name": "set_connection_desc",
+      "value": "Describe the private network you want to join. All three fields are saved together."
+    },
+    {
+      "name": "set_device_name",
+      "value": "Device name"
+    },
+    {
+      "name": "set_device_hint",
+      "value": "The name shown in the Headscale console. Applies on the next connection."
+    },
+    {
+      "name": "set_save",
+      "value": "Save"
+    },
+    {
+      "name": "set_saved",
+      "value": "Saved"
+    },
+    {
+      "name": "set_self_test",
+      "value": "Local checks"
+    },
+    {
+      "name": "set_self_test_desc",
+      "value": "Runs the core self-test, the interface probe and the reachability check to your server. The network check can take up to a minute; the UI stays responsive."
+    },
+    {
+      "name": "set_run_self_test",
+      "value": "Run local checks"
+    },
+    {
+      "name": "set_control_test",
+      "value": "Control-plane test"
+    },
+    {
+      "name": "set_control_test_desc",
+      "value": "Connects the Go core to the control plane without building a VPN. Tells \"cannot reach the control plane\" apart from \"cannot create the VPN\"."
+    },
+    {
+      "name": "set_run_control_test",
+      "value": "Start control-plane test"
+    },
+    {
+      "name": "set_dns_test",
+      "value": "MagicDNS lookup"
+    },
+    {
+      "name": "set_dns_test_desc",
+      "value": "After connecting, tests whether mesh hostnames resolve. Leave empty to test your own name and one online peer — the same path a browser would take."
+    },
+    {
+      "name": "set_dns_needs_tunnel",
+      "value": "Run this after connecting: without a tunnel the mesh name cannot resolve anyway."
+    },
+    {
+      "name": "set_dns_name",
+      "value": "Name to resolve"
+    },
+    {
+      "name": "set_dns_name_hint",
+      "value": "Leave empty to pick targets automatically."
+    },
+    {
+      "name": "set_dns_run",
+      "value": "Test lookup"
+    },
+    {
+      "name": "set_dns_running",
+      "value": "Testing"
+    },
+    {
+      "name": "diag_core",
+      "value": "Core and crypto"
+    },
+    {
+      "name": "diag_ifprobe",
+      "value": "Network interfaces"
+    },
+    {
+      "name": "diag_net",
+      "value": "Reachability to server"
+    },
+    {
+      "name": "diag_control",
+      "value": "Control plane"
+    },
+    {
+      "name": "diag_clear",
+      "value": "Clear results"
+    },
+    {
+      "name": "diag_stale",
+      "value": "These results are over 5 minutes old. Re-run after changing the network or the settings."
+    },
+    {
+      "name": "diag_copy_all",
+      "value": "Copy all results"
+    },
+    {
+      "name": "set_about",
+      "value": "About"
+    },
+    {
+      "name": "about_intro",
+      "value": "ArkMesh is a private-network client for HarmonyOS. It joins your self-hosted Headscale network over a WireGuard tunnel and a Noise control plane, giving you peer-to-peer connectivity, MagicDNS resolution and exit-node routing."
+    },
+    {
+      "name": "about_quickstart",
+      "value": "Getting started"
+    },
+    {
+      "name": "about_step1",
+      "value": "Fill in the control server address and the pre-auth key"
+    },
+    {
+      "name": "about_step2",
+      "value": "Go back to Overview and press Connect"
+    },
+    {
+      "name": "about_step3",
+      "value": "To change your exit IP, pick an exit node under Peers"
+    },
+    {
+      "name": "about_version",
+      "value": "Version"
+    },
+    {
+      "name": "about_protocol",
+      "value": "Protocols"
+    },
+    {
+      "name": "about_local_only",
+      "value": "Settings and keys stay on this device; nothing is uploaded to any third-party server."
+    },
+    {
+      "name": "about_clear_all",
+      "value": "Erase all data"
+    },
+    {
+      "name": "home_not_connected",
+      "value": "Not connected"
+    },
+    {
+      "name": "home_not_configured",
+      "value": "Not set up yet"
+    },
+    {
+      "name": "home_configure_hint",
+      "value": "Add the control server address and pre-auth key under Settings first"
+    },
+    {
+      "name": "home_connecting",
+      "value": "Connecting"
+    },
+    {
+      "name": "home_handshaking",
+      "value": "Handshaking with the server, usually under 15s"
+    },
+    {
+      "name": "home_connect_failed",
+      "value": "Connection failed"
+    },
+    {
+      "name": "home_disconnecting",
+      "value": "Disconnecting"
+    },
+    {
+      "name": "home_releasing",
+      "value": "Releasing the tunnel"
+    },
+    {
+      "name": "home_disconnect_failed",
+      "value": "Disconnect failed"
+    },
+    {
+      "name": "home_disconnected",
+      "value": "Disconnected"
+    },
+    {
+      "name": "home_connected",
+      "value": "Connected"
+    },
+    {
+      "name": "home_traffic_in",
+      "value": "Your traffic is inside your private network"
+    },
+    {
+      "name": "home_attaching",
+      "value": "Attaching device traffic"
+    },
+    {
+      "name": "home_attaching_desc",
+      "value": "Registered on the network; moving device traffic into the tunnel"
+    },
+    {
+      "name": "home_needs_login",
+      "value": "Sign-in required"
+    },
+    {
+      "name": "home_tunnel_failed",
+      "value": "The tunnel could not be established"
+    },
+    {
+      "name": "home_loading_core",
+      "value": "Loading core"
+    },
+    {
+      "name": "home_loading_core_desc",
+      "value": "Slowest right after an install; give it a moment"
+    },
+    {
+      "name": "home_registering",
+      "value": "Registering device"
+    },
+    {
+      "name": "home_registering_backend",
+      "value": "Handshaking; server state %1$s, %2$ds elapsed"
+    },
+    {
+      "name": "home_registering_elapsed",
+      "value": "Handshaking with the server, %ds elapsed"
+    },
+    {
+      "name": "home_rebuilding",
+      "value": "Rebuilding tunnel"
+    },
+    {
+      "name": "home_rebuilding_desc",
+      "value": "Moving device traffic into the tunnel"
+    },
+    {
+      "name": "home_rebuilding_elapsed",
+      "value": "Moving device traffic into the tunnel, %ds elapsed"
+    },
+    {
+      "name": "home_starting",
+      "value": "Starting"
+    },
+    {
+      "name": "home_starting_desc",
+      "value": "Background process ready, waiting for the tunnel"
+    },
+    {
+      "name": "home_starting_tunnel",
+      "value": "Starting tunnel"
+    },
+    {
+      "name": "home_starting_tunnel_desc",
+      "value": "Bringing up the background process"
+    },
+    {
+      "name": "home_unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "home_attempt_summary",
+      "value": "backend=%1$s elapsed=%2$ds kind=%3$s"
+    },
+    {
+      "name": "home_health_line",
+      "value": "health warning: %s"
+    },
+    {
+      "name": "home_logs_head",
+      "value": "--- core log (%1$d lines, last %2$d shown) ---"
+    },
+    {
+      "name": "home_trail_head",
+      "value": "--- event log (last %d entries) ---"
+    },
+    {
+      "name": "home_tunnel_stopped",
+      "value": "Tunnel stopped"
+    },
+    {
+      "name": "home_tunnel_stopped_desc",
+      "value": "The background process has not updated or beaten for %ds; it is gone. Press Connect to recover."
+    },
+    {
+      "name": "home_status_lagging",
+      "value": "Status update delayed %1$ds (process alive, pid=%2$d)"
+    },
+    {
+      "name": "home_reason_ext_killed",
+      "value": "the tunnel process was ended by the system"
+    },
+    {
+      "name": "home_reason_no_heartbeat",
+      "value": "the tunnel process stopped beating after %ds"
+    },
+    {
+      "name": "home_no_response",
+      "value": "The background process never responded within %ds and did not start. Press Connect again; if it keeps happening, run the local checks under Diagnostics."
+    },
+    {
+      "name": "home_idle_hint",
+      "value": "Connect to reach the other devices in your network"
+    },
+    {
+      "name": "home_auto_reconnecting",
+      "value": "Reconnecting"
+    },
+    {
+      "name": "home_auto_reconnect_desc",
+      "value": "Tunnel dropped (%1$s), reconnect attempt %2$d of %3$d"
+    },
+    {
+      "name": "home_auto_reconnect_failed",
+      "value": "Reconnect failed"
+    },
+    {
+      "name": "home_reconnect_exhausted",
+      "value": "Tunnel keeps dropping"
+    },
+    {
+      "name": "home_reconnect_exhausted_desc",
+      "value": "Reconnected %1$d times without success (%2$s). Run diagnostics, or check the server address and key in Settings."
+    },
+    {
+      "name": "home_login_title",
+      "value": "This server needs a browser sign-in"
+    },
+    {
+      "name": "home_reconnect_failed_title",
+      "value": "The tunnel dropped and reconnecting did not help"
+    },
+    {
+      "name": "home_failed_title",
+      "value": "The connection did not succeed"
+    },
+    {
+      "name": "home_btn_connect",
+      "value": "Connect"
+    },
+    {
+      "name": "home_btn_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "home_btn_disconnect",
+      "value": "Disconnect"
+    },
+    {
+      "name": "home_copied",
+      "value": "%s copied"
+    },
+    {
+      "name": "home_copy_failed",
+      "value": "Copy failed: %s"
+    },
+    {
+      "name": "home_login_hint",
+      "value": "Copy the sign-in link into any browser, finish signing in, then come back to this page."
+    },
+    {
+      "name": "home_failed_hint",
+      "value": "Run diagnostics first — it separates a wrong address, an unreachable network, and a core that never started."
+    },
+    {
+      "name": "home_copy_login_link",
+      "value": "Copy sign-in link"
+    },
+    {
+      "name": "home_login_link_label",
+      "value": "the sign-in link "
+    },
+    {
+      "name": "home_view_diag",
+      "value": "View diagnostics"
+    },
+    {
+      "name": "home_detail_show",
+      "value": "Show failure details"
+    },
+    {
+      "name": "home_detail_hide",
+      "value": "Hide failure details"
+    },
+    {
+      "name": "home_detail_copy",
+      "value": "Copy details"
+    },
+    {
+      "name": "home_detail_label",
+      "value": "the failure details "
+    },
+    {
+      "name": "home_conn_info",
+      "value": "Connection"
+    },
+    {
+      "name": "home_conn_info_desc",
+      "value": "Tap a row with the copy icon to copy it."
+    },
+    {
+      "name": "home_local_ip",
+      "value": "Local IP"
+    },
+    {
+      "name": "home_unassigned",
+      "value": "Unassigned"
+    },
+    {
+      "name": "home_device_domain",
+      "value": "Device name"
+    },
+    {
+      "name": "home_online_nodes",
+      "value": "Online peers"
+    },
+    {
+      "name": "home_exit_node",
+      "value": "Exit node"
+    },
+    {
+      "name": "home_exit_off",
+      "value": "Off"
+    },
+    {
+      "name": "home_no_server_title",
+      "value": "No server configured"
+    },
+    {
+      "name": "home_no_server_desc",
+      "value": "Add your control server address and pre-auth key before connecting."
+    },
+    {
+      "name": "home_go_settings",
+      "value": "Open Settings"
+    },
+    {
+      "name": "home_e2e_on",
+      "value": "End-to-end encryption is on"
+    }
   ]
 }
