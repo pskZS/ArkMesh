@@ -1,56 +1,67 @@
 {
   "string": [
-    {
-      "name": "module_desc",
-      "value": "ArkMesh client for HarmonyOS"
-    },
-    {
-      "name": "EntryAbility_desc",
-      "value": "ArkMesh client for HarmonyOS"
-    },
-    {
-      "name": "EntryAbility_label",
-      "value": "ArkMesh"
-    },
-    {
-      "name": "ArkMeshVpnAbility_desc",
-      "value": "ArkMesh VPN extension"
-    },
-    {
-      "name": "tab_overview",
-      "value": "Overview"
-    },
-    {
-      "name": "tab_nodes",
-      "value": "Peers"
-    },
-    {
-      "name": "tab_settings",
-      "value": "Settings"
-    },
-    {
-      "name": "settings_language",
-      "value": "Language"
-    },
-    {
-      "name": "language_system",
-      "value": "System default"
-    },
-    {
-      "name": "language_zh",
-      "value": "简体中文"
-    },
-    {
-      "name": "language_en",
-      "value": "English"
-    },
-    {
-      "name": "settings_language_desc",
-      "value": "Pick the interface language. Applies immediately."
-    },
-    {
-      "name": "language_saved_toast",
-      "value": "Language changed"
-    }
+    { "name": "module_desc", "value": "ArkMesh client for HarmonyOS" },
+    { "name": "EntryAbility_desc", "value": "ArkMesh client for HarmonyOS" },
+    { "name": "EntryAbility_label", "value": "ArkMesh" },
+    { "name": "ArkMeshVpnAbility_desc", "value": "ArkMesh VPN extension" },
+
+    { "name": "tab_overview", "value": "Overview" },
+    { "name": "tab_nodes", "value": "Peers" },
+    { "name": "tab_settings", "value": "Settings" },
+
+    { "name": "settings_language", "value": "Language" },
+    { "name": "settings_language_desc", "value": "Pick the interface language. Applies immediately." },
+    { "name": "language_system", "value": "System default" },
+    { "name": "language_zh", "value": "简体中文" },
+    { "name": "language_en", "value": "English" },
+    { "name": "language_saved_toast", "value": "Language changed" },
+
+    { "name": "set_group_connection", "value": "Connection" },
+    { "name": "set_group_diagnostics", "value": "Diagnostics" },
+    { "name": "set_group_diagnostics_desc", "value": "Use these to find out why a connection failed." },
+
+    { "name": "set_server", "value": "Control server" },
+    { "name": "set_server_hint", "value": "HTTPS address of your self-hosted Headscale." },
+    { "name": "set_authkey", "value": "Pre-auth key" },
+    { "name": "set_authkey_placeholder", "value": "Paste the pre-auth key" },
+    { "name": "set_authkey_hint", "value": "Created in the Headscale console, used once at registration." },
+    { "name": "set_value_set", "value": "Set" },
+    { "name": "set_device_name", "value": "Device name" },
+    { "name": "set_device_hint", "value": "The name shown in the Headscale console. Applies on the next connection." },
+    { "name": "set_save", "value": "Save" },
+    { "name": "set_saved", "value": "Saved" },
+
+    { "name": "set_self_test", "value": "Local checks" },
+    { "name": "set_self_test_desc", "value": "Runs the core self-test, the interface probe and the reachability check to your server. The network check can take up to a minute; the UI stays responsive." },
+    { "name": "set_run_self_test", "value": "Run local checks" },
+    { "name": "set_control_test", "value": "Control-plane test" },
+    { "name": "set_control_test_desc", "value": "Connects the Go core to the control plane without building a VPN. Tells \"cannot reach the control plane\" apart from \"cannot create the VPN\"." },
+    { "name": "set_run_control_test", "value": "Start control-plane test" },
+    { "name": "set_dns_test", "value": "MagicDNS lookup" },
+    { "name": "set_dns_test_desc", "value": "After connecting, tests whether mesh hostnames resolve. Leave empty to test your own name and one online peer — the same path a browser would take." },
+    { "name": "set_dns_test_off", "value": "Connect first" },
+    { "name": "set_dns_name", "value": "Name to resolve" },
+    { "name": "set_dns_name_hint", "value": "Leave empty to pick targets automatically." },
+    { "name": "set_dns_run", "value": "Test lookup" },
+    { "name": "set_dns_running", "value": "Testing" },
+
+    { "name": "diag_core", "value": "Core and crypto" },
+    { "name": "diag_ifprobe", "value": "Network interfaces" },
+    { "name": "diag_net", "value": "Reachability to server" },
+    { "name": "diag_control", "value": "Control plane" },
+    { "name": "diag_clear", "value": "Clear results" },
+    { "name": "diag_stale", "value": "These results are over 5 minutes old. Re-run after changing the network or the settings." },
+    { "name": "diag_copy_all", "value": "Copy all results" },
+
+    { "name": "set_about", "value": "About" },
+    { "name": "about_intro", "value": "ArkMesh is a private-network client for HarmonyOS. It joins your self-hosted Headscale network over a WireGuard tunnel and a Noise control plane, giving you peer-to-peer connectivity, MagicDNS resolution and exit-node routing." },
+    { "name": "about_quickstart", "value": "Getting started" },
+    { "name": "about_step1", "value": "Fill in the control server address and the pre-auth key" },
+    { "name": "about_step2", "value": "Go back to Overview and press Connect" },
+    { "name": "about_step3", "value": "To change your exit IP, pick an exit node under Peers" },
+    { "name": "about_version", "value": "Version" },
+    { "name": "about_protocol", "value": "Protocols" },
+    { "name": "about_local_only", "value": "Settings and keys stay on this device; nothing is uploaded to any third-party server." },
+    { "name": "about_clear_all", "value": "Erase all data" }
   ]
 }

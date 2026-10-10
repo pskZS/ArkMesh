@@ -1,56 +1,67 @@
 {
   "string": [
-    {
-      "name": "module_desc",
-      "value": "ArkMesh 鸿蒙版客户端"
-    },
-    {
-      "name": "EntryAbility_desc",
-      "value": "ArkMesh 鸿蒙版客户端"
-    },
-    {
-      "name": "EntryAbility_label",
-      "value": "ArkMesh"
-    },
-    {
-      "name": "ArkMeshVpnAbility_desc",
-      "value": "ArkMesh VPN 扩展能力"
-    },
-    {
-      "name": "tab_overview",
-      "value": "概览"
-    },
-    {
-      "name": "tab_nodes",
-      "value": "节点"
-    },
-    {
-      "name": "tab_settings",
-      "value": "设置"
-    },
-    {
-      "name": "settings_language",
-      "value": "语言"
-    },
-    {
-      "name": "settings_language_desc",
-      "value": "选择界面语言, 切换后立即生效。"
-    },
-    {
-      "name": "language_system",
-      "value": "跟随系统"
-    },
-    {
-      "name": "language_zh",
-      "value": "简体中文"
-    },
-    {
-      "name": "language_en",
-      "value": "English"
-    },
-    {
-      "name": "language_saved_toast",
-      "value": "语言已切换"
-    }
+    { "name": "module_desc", "value": "ArkMesh 鸿蒙版客户端" },
+    { "name": "EntryAbility_desc", "value": "ArkMesh 鸿蒙版客户端" },
+    { "name": "EntryAbility_label", "value": "ArkMesh" },
+    { "name": "ArkMeshVpnAbility_desc", "value": "ArkMesh VPN 扩展能力" },
+
+    { "name": "tab_overview", "value": "概览" },
+    { "name": "tab_nodes", "value": "节点" },
+    { "name": "tab_settings", "value": "设置" },
+
+    { "name": "settings_language", "value": "语言" },
+    { "name": "settings_language_desc", "value": "选择界面语言, 切换后立即生效。" },
+    { "name": "language_system", "value": "跟随系统" },
+    { "name": "language_zh", "value": "简体中文" },
+    { "name": "language_en", "value": "English" },
+    { "name": "language_saved_toast", "value": "语言已切换" },
+
+    { "name": "set_group_connection", "value": "连接配置" },
+    { "name": "set_group_diagnostics", "value": "诊断与测试" },
+    { "name": "set_group_diagnostics_desc", "value": "连不上的时候用这里定位问题。" },
+
+    { "name": "set_server", "value": "控制面地址" },
+    { "name": "set_server_hint", "value": "自建 Headscale 的 HTTPS 地址。" },
+    { "name": "set_authkey", "value": "预授权密钥" },
+    { "name": "set_authkey_placeholder", "value": "粘贴预认证密钥" },
+    { "name": "set_authkey_hint", "value": "在 Headscale 控制台生成, 注册时用一次。" },
+    { "name": "set_value_set", "value": "已设置" },
+    { "name": "set_device_name", "value": "设备名称" },
+    { "name": "set_device_hint", "value": "在 Headscale 控制台里显示的名字, 改名后下次连接生效。" },
+    { "name": "set_save", "value": "保存设置" },
+    { "name": "set_saved", "value": "已保存" },
+
+    { "name": "set_self_test", "value": "本机检测" },
+    { "name": "set_self_test_desc", "value": "依次跑核心自检、接口探测和到服务器的网络检测。网络检测最坏约 1 分钟, 期间界面不会卡住。" },
+    { "name": "set_run_self_test", "value": "运行本机检测" },
+    { "name": "set_control_test", "value": "控制面连通测试" },
+    { "name": "set_control_test_desc", "value": "只让 Go 核心接上控制面, 不建 VPN。用来区分\"控制面连不上\"和\"VPN 建不起来\"。" },
+    { "name": "set_run_control_test", "value": "发起控制面测试" },
+    { "name": "set_dns_test", "value": "MagicDNS 解析测试" },
+    { "name": "set_dns_test_desc", "value": "连接后测试 mesh 主机名能否解析。留空则自动测本机名和一个在线节点, 走的是和浏览器访问同一条路径。" },
+    { "name": "set_dns_test_off", "value": "需先连接" },
+    { "name": "set_dns_name", "value": "要解析的名字" },
+    { "name": "set_dns_name_hint", "value": "留空则自动选目标。" },
+    { "name": "set_dns_run", "value": "测试解析" },
+    { "name": "set_dns_running", "value": "测试中" },
+
+    { "name": "diag_core", "value": "核心与加密" },
+    { "name": "diag_ifprobe", "value": "网络接口读取" },
+    { "name": "diag_net", "value": "到服务器的网络" },
+    { "name": "diag_control", "value": "控制面启动" },
+    { "name": "diag_clear", "value": "清除结果" },
+    { "name": "diag_stale", "value": "结果已超过 5 分钟。换网络或改配置之后请重新运行, 别拿旧结论判断现在的状况。" },
+    { "name": "diag_copy_all", "value": "复制全部结果" },
+
+    { "name": "set_about", "value": "关于" },
+    { "name": "about_intro", "value": "ArkMesh 是面向 HarmonyOS 的私有组网客户端。它通过 WireGuard 加密隧道与 Noise 控制面协议, 把本机接入你自建的 Headscale 网络, 实现设备间点对点互通、MagicDNS 内网解析与出口节点切换。" },
+    { "name": "about_quickstart", "value": "快速开始" },
+    { "name": "about_step1", "value": "在\"控制面地址\"和\"预授权密钥\"里填好你的自建网络" },
+    { "name": "about_step2", "value": "回到\"概览\"点连接, 加入你的私有网络" },
+    { "name": "about_step3", "value": "需要换出口 IP 时, 在\"节点\"里选一个出口节点" },
+    { "name": "about_version", "value": "版本" },
+    { "name": "about_protocol", "value": "组网协议" },
+    { "name": "about_local_only", "value": "配置与密钥仅保存在本机, 不上传至任何第三方服务器。" },
+    { "name": "about_clear_all", "value": "清除所有数据" }
   ]
 }

@@ -38,7 +38,6 @@ export struct SettingsView {
   @State controlResult: string = ''
   @State diagStage: string = ''
   @State diagBusy: boolean = false
-  @State diagExpanded: boolean = false
   // 文案与过期标记都放 @State: build 里只读字段, 不调方法(ArkUI 对方法内部的
   // 状态读取不一定记依赖, 见 ArkUI 响应式陷阱)。
   @State diagAtMs: number = 0
@@ -65,9 +64,8 @@ export struct SettingsView {
   aboutToAppear() {
     this.loadSettings()
     this.langPref = LocaleManager.saved()
-    // 只能靠初值补一次。
     if (this.diagFocus > 0) {
-      this.diagExpanded = true
+      this.pathStack.pushPath({ name: 'selftest' })
     }
     try {
       const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT)
@@ -90,7 +88,7 @@ export struct SettingsView {
   }
 
   onDiagFocus() {
-    this.diagExpanded = true
+    this.pathStack.pushPath({ name: 'selftest' })
   }
 
   private statusStore(): TunnelStatusStore | null {
@@ -486,307 +484,504 @@ export struct SettingsView {
     }
   }
 
+  // ==== 二级页: 目录 + NavDestination ====
+  private pathStack: NavPathStack = new NavPathStack()
+
+  private authKeySummary(): ResourceStr {
+    if (this.authKey === '') {
+      return ''
+    }
+    if (this.authKey.length <= 8) {
+      return $r('app.string.set_value_set')
+    }
+    return `${this.authKey.substring(0, 4)}…${this.authKey.substring(this.authKey.length - 4)}`
+  }
+
+  private langSummary(): ResourceStr {
+    if (this.langPref === LANG_ZH) {
+      return $r('app.string.language_zh')
+    }
+    if (this.langPref === LANG_EN) {
+      return $r('app.string.language_en')
+    }
+    return $r('app.string.language_system')
+  }
+
+  private pageTitle(name: string): ResourceStr {
+    if (name === 'server') {
+      return $r('app.string.set_server')
+    }
+    if (name === 'key') {
+      return $r('app.string.set_authkey')
+    }
+    if (name === 'device') {
+      return $r('app.string.set_device_name')
+    }
+    if (name === 'language') {
+      return $r('app.string.settings_language')
+    }
+    if (name === 'selftest') {
+      return $r('app.string.set_self_test')
+    }
+    if (name === 'controltest') {
+      return $r('app.string.set_control_test')
+    }
+    if (name === 'dnsprobe') {
+      return $r('app.string.set_dns_test')
+    }
+    return $r('app.string.set_about')
+  }
+
   build() {
-    Column() {
-      Text($r('app.string.tab_settings'))
-        .fontSize(Type.title)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(Palette.textPrimary)
+    Navigation(this.pathStack) {
+      Column() {
+        Text($r('app.string.tab_settings'))
+          .fontSize(Type.title)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.textPrimary)
+          .width('100%')
+          .padding({ left: Space.page, right: Space.page, top: Space.md, bottom: Space.xs })
+
+        Scroll() {
+          Column({ space: Space.lg }) {
+            Card() {
+              SectionHead({ title: $r('app.string.set_group_connection') })
+              KeyValueRow({
+                label: $r('app.string.set_server'),
+                value: this.serverUrl,
+                arrow: true,
+                onTap: (): void => {
+                  this.pathStack.pushPath({ name: 'server' })
+                }
+              })
+              KeyValueRow({
+                label: $r('app.string.set_authkey'),
+                value: this.authKeySummary(),
+                arrow: true,
+                onTap: (): void => {
+                  this.pathStack.pushPath({ name: 'key' })
+                }
+              })
+              KeyValueRow({
+                label: $r('app.string.set_device_name'),
+                value: this.machineName,
+                arrow: true,
+                onTap: (): void => {
+                  this.pathStack.pushPath({ name: 'device' })
+                }
+              })
+            }
+
+            Card() {
+              KeyValueRow({
+                label: $r('app.string.settings_language'),
+                value: this.langSummary(),
+                arrow: true,
+                onTap: (): void => {
+                  this.pathStack.pushPath({ name: 'language' })
+                }
+              })
+            }
+
+            Card() {
+              SectionHead({
+                title: $r('app.string.set_group_diagnostics'),
+                desc: $r('app.string.set_group_diagnostics_desc')
+              })
+              KeyValueRow({
+                label: $r('app.string.set_self_test'),
+                value: this.diagRunText,
+                arrow: true,
+                onTap: (): void => {
+                  this.pathStack.pushPath({ name: 'selftest' })
+                }
+              })
+              KeyValueRow({
+                label: $r('app.string.set_control_test'),
+                arrow: true,
+                onTap: (): void => {
+                  this.pathStack.pushPath({ name: 'controltest' })
+                }
+              })
+              KeyValueRow({
+                label: $r('app.string.set_dns_test'),
+                value: this.tunnelUpForProbeHint() ? '' : $r('app.string.set_dns_test_off'),
+                arrow: true,
+                onTap: (): void => {
+                  this.pathStack.pushPath({ name: 'dnsprobe' })
+                }
+              })
+            }
+
+            Card() {
+              KeyValueRow({
+                label: $r('app.string.set_about'),
+                value: this.versionName !== '' ? this.versionName : '0.9.0',
+                arrow: true,
+                onTap: (): void => {
+                  this.pathStack.pushPath({ name: 'about' })
+                }
+              })
+            }
+          }
+          .width('100%')
+          .padding({ left: Space.page, right: Space.page, bottom: Space.xxl })
+        }
+        .layoutWeight(1)
         .width('100%')
-        .padding({ left: Space.page, right: Space.page, top: Space.md, bottom: Space.xs })
+        .scrollBar(BarState.Off)
+        .align(Alignment.Top)
+        .edgeEffect(EdgeEffect.Spring)
+      }
+      .width('100%')
+      .height('100%')
+    }
+    .mode(NavigationMode.Stack)
+    .hideTitleBar(true)
+    .navDestination(this.pageResolver)
+    .backgroundColor(Palette.page)
+  }
 
+  private tunnelUpForProbeHint(): boolean {
+    const store = this.statusStore()
+    if (store === null) {
+      return false
+    }
+    const snap: TunnelSnapshot | null = store.read()
+    return snap !== null && snap.core.state === 'up'
+  }
+
+  @Builder
+  pageResolver(name: string) {
+    NavDestination() {
       Scroll() {
-      Column({ space: Space.lg }) {
-
-        // ==== 语言 ====
-        Card() {
-          SectionHead({
-            title: $r('app.string.settings_language'),
-            desc: $r('app.string.settings_language_desc')
-          })
-          // 三档做成可点的胶囊, 外观直接复用 Chip 的规格(micro 字号 + pill 圆角),
-          Row({ space: Space.sm }) {
-            Text($r('app.string.language_system'))
-              .fontSize(Type.micro)
-              .lineHeight(Type.microLine)
-              .padding({ left: Space.md, right: Space.md, top: Space.xs, bottom: Space.xs })
-              .borderRadius(Radius.pill)
-              .backgroundColor(this.langBg(LANG_SYSTEM))
-              .fontColor(this.langFg(LANG_SYSTEM))
-              .onClick(() => {
-                this.pickLanguage(LANG_SYSTEM)
-              })
-            Text($r('app.string.language_zh'))
-              .fontSize(Type.micro)
-              .lineHeight(Type.microLine)
-              .padding({ left: Space.md, right: Space.md, top: Space.xs, bottom: Space.xs })
-              .borderRadius(Radius.pill)
-              .backgroundColor(this.langBg(LANG_ZH))
-              .fontColor(this.langFg(LANG_ZH))
-              .onClick(() => {
-                this.pickLanguage(LANG_ZH)
-              })
-            Text($r('app.string.language_en'))
-              .fontSize(Type.micro)
-              .lineHeight(Type.microLine)
-              .padding({ left: Space.md, right: Space.md, top: Space.xs, bottom: Space.xs })
-              .borderRadius(Radius.pill)
-              .backgroundColor(this.langBg(LANG_EN))
-              .fontColor(this.langFg(LANG_EN))
-              .onClick(() => {
-                this.pickLanguage(LANG_EN)
-              })
+        Column({ space: Space.lg }) {
+          if (name === 'server') {
+            this.serverPage()
+          } else if (name === 'key') {
+            this.keyPage()
+          } else if (name === 'device') {
+            this.devicePage()
+          } else if (name === 'language') {
+            this.languagePage()
+          } else if (name === 'selftest') {
+            this.selfTestPage()
+          } else if (name === 'controltest') {
+            this.controlTestPage()
+          } else if (name === 'dnsprobe') {
+            this.dnsProbePage()
+          } else {
+            this.aboutPage()
           }
-          .width('100%')
-        }
-
-        // ==== 服务器 ====
-        Card() {
-          SectionHead({ title: '服务器' })
-          FormField({
-            label: '控制面地址',
-            placeholder: 'https://headscale.example.com',
-            hint: '自建 Headscale 的 HTTPS 地址。',
-            error: this.urlError(),
-            value: $serverUrl
-          })
-          FormField({
-            label: '预授权密钥',
-            placeholder: '粘贴预认证密钥',
-            hint: '在 Headscale 控制台生成, 注册时用一次。',
-            password: true,
-            value: $authKey
-          })
-        }
-
-        // ==== 设备 ====
-        Card() {
-          SectionHead({ title: '设备' })
-          FormField({
-            label: '设备名称',
-            placeholder: '设备名称',
-            hint: '在 Headscale 控制台里显示的名字, 改名后下次连接生效。',
-            value: $machineName
-          })
-        }
-
-        ActionButton({
-          label: this.dirty() ? '保存设置' : '已保存',
-          variant: ButtonVariant.Primary,
-          disabled: !this.dirty(),
-          action: (): void => this.saveSettings()
-        })
-
-        // ==== 高级诊断(默认折叠) ====
-        Card() {
-          Row({ space: Space.md }) {
-            SymbolGlyph(Icon.tools)
-              .fontSize(Size.iconAction)
-              .fontColor([Palette.iconSecondary])
-            Column({ space: Space.xxs }) {
-              Text('高级诊断')
-                .fontSize(Type.section)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(Palette.textPrimary)
-              Text(this.diagExpanded ? '收起诊断工具' : '连不上时用来定位问题')
-                .fontSize(Type.caption)
-                .fontColor(Palette.textSecondary)
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-
-            SymbolGlyph(Icon.chevron)
-              .fontSize(Size.iconAction)
-              .fontColor([Palette.iconTertiary])
-              .rotate({ angle: this.diagExpanded ? 90 : 0 })
-              .animation({ duration: 200, curve: Curve.EaseOut })
-          }
-          .width('100%')
-          .constraintSize({ minHeight: Size.touchTarget })
-          .alignItems(VerticalAlign.Center)
-          .accessibilityText(`高级诊断 ${this.diagExpanded ? '已展开' : '已收起'}`)
-          .onClick(() => {
-            this.diagExpanded = !this.diagExpanded
-          })
-
-          if (this.diagExpanded) {
-            Divider().color(Palette.divider).strokeWidth(0.5)
-
-            SectionHead({
-              title: '本机检测',
-              desc: '依次跑核心自检、接口探测和到服务器的网络检测。网络检测最坏约 1 分钟, 期间界面不会卡住。'
-            })
-            ActionButton({
-              label: '运行本机检测',
-              variant: ButtonVariant.Neutral,
-              symbol: Icon.diagnostics,
-              loading: this.diagBusy,
-              disabled: this.diagBusy,
-              action: (): void => {
-                this.runDiagnostics()
-              }
-            })
-            ActionButton({
-              label: '控制面连通测试',
-              variant: ButtonVariant.Neutral,
-              symbol: Icon.server,
-              disabled: this.diagBusy,
-              action: (): void => this.startControlTest()
-            })
-
-            if (this.diagRunText !== '') {
-              Row() {
-                Text(this.diagRunText)
-                  .fontSize(Type.micro)
-                  .fontColor(this.diagIsStale ? Palette.warn : Palette.textTertiary)
-                  .layoutWeight(1)
-                InlineAction({
-                  label: '清除结果',
-                  symbol: Icon.trash,
-                  action: (): void => this.clearDiag()
-                })
-              }
-              .width('100%')
-              .alignItems(VerticalAlign.Center)
-            }
-            if (this.diagIsStale) {
-              Text('结果已超过 5 分钟。换网络或改配置之后请重新运行, 别拿旧结论判断现在的状况。')
-                .fontSize(Type.micro)
-                .fontColor(Palette.warn)
-                .width('100%')
-            }
-
-            if (this.diagBusy) {
-              Row({ space: Space.sm }) {
-                LoadingProgress()
-                  .width(Size.iconAction)
-                  .height(Size.iconAction)
-                  .color(Palette.accentIcon)
-                Text(this.diagStage)
-                  .fontSize(Type.caption)
-                  .fontColor(Palette.textSecondary)
-                  .layoutWeight(1)
-              }
-              .width('100%')
-              .alignItems(VerticalAlign.Center)
-            }
-
-            if (hasDiag(this.coreResult)) {
-              DiagSection({ title: '核心与加密', raw: this.coreResult })
-            }
-            if (hasDiag(this.netResult)) {
-              DiagSection({ title: '到服务器的网络', raw: this.netResult })
-            }
-            if (hasDiag(this.ifResult)) {
-              DiagSection({ title: '网络接口读取', raw: this.ifResult })
-            }
-            if (hasDiag(this.controlResult)) {
-              DiagSection({ title: '控制面启动', raw: this.controlResult })
-            }
-            if (hasDiag(this.allDiagText())) {
-              Row() {
-                Blank()
-                InlineAction({
-                  label: '复制全部结果',
-                  symbol: Icon.copy,
-                  action: (): void => this.copyAll()
-                })
-              }
-              .width('100%')
-            }
-
-            Divider().color(Palette.divider).strokeWidth(0.5)
-
-            SectionHead({
-              title: 'MagicDNS 解析测试',
-              desc: '连接后测试 mesh 主机名能否解析。留空则自动测本机名和一个在线节点, 走的是和浏览器访问同一条路径。'
-            })
-            FormField({
-              label: '要解析的名字',
-              placeholder: 'xxx.mesh.example.com(留空 = 自动)',
-              value: $dnsProbeName
-            })
-            ActionButton({
-              label: this.dnsProbePending ? '测试中' : '测试解析',
-              variant: ButtonVariant.Neutral,
-              symbol: Icon.dns,
-              loading: this.dnsProbePending,
-              disabled: this.dnsProbePending,
-              action: (): void => this.runDnsProbe()
-            })
-            if (this.dnsProbeResult !== '') {
-              Text(this.dnsProbeResult)
-                .fontSize(Type.micro)
-                .fontColor(Palette.textTertiary)
-                .lineHeight(Type.microLine)
-                .width('100%')
-                .copyOption(CopyOptions.LocalDevice)
-            }
-          }
-        }
-
-        // ==== 关于 ====
-        Card() {
-          SectionHead({ title: '关于' })
-          Text('ArkMesh 是面向 HarmonyOS 的私有组网客户端。它通过 WireGuard 加密隧道与 Noise 控制面协议, 把本机接入你自建的 Headscale 网络, 实现设备间点对点互通、MagicDNS 内网解析与出口节点切换。')
-            .fontSize(Type.caption)
-            .fontColor(Palette.textSecondary)
-            .lineHeight(Type.captionLine)
-            .width('100%')
-          Divider().color(Palette.divider).strokeWidth(0.5)
-          SectionHead({ title: '快速开始' })
-          this.howTo(1, '在"服务器"里填写控制面地址和预授权密钥')
-          this.howTo(2, '回到"概览"点连接, 加入你的私有网络')
-          this.howTo(3, '需要换出口 IP 时, 在"节点"里选一个出口节点')
-          Divider().color(Palette.divider).strokeWidth(0.5)
-          KeyValueRow({
-            label: '版本',
-            value: this.versionName !== '' ? this.versionName : '0.9.0',
-            valueTone: Tone.Neutral
-          })
-          KeyValueRow({
-            label: '组网协议',
-            value: 'WireGuard / Noise / MagicDNS',
-            valueTone: Tone.Neutral
-          })
-          Row({ space: Space.sm }) {
-            SymbolGlyph(Icon.secure)
-              .fontSize(Size.iconInline)
-              .fontColor([Palette.iconSecondary])
-            Text('配置与密钥仅保存在本机, 不上传至任何第三方服务器。')
-              .fontSize(Type.micro)
-              .fontColor(Palette.textQuaternary)
-              .lineHeight(Type.microLine)
-              .layoutWeight(1)
-          }
-          .width('100%')
-          .alignItems(VerticalAlign.Top)
-        }
-
-        ActionButton({
-          label: '清除所有数据',
-          variant: ButtonVariant.Danger,
-          symbol: Icon.trash,
-          action: (): void => this.confirmClear()
-        })
         }
         .width('100%')
         .padding({ left: Space.page, right: Space.page, bottom: Space.xxl })
       }
-      .layoutWeight(1)
       .width('100%')
       .scrollBar(BarState.Off)
       .align(Alignment.Top)
-      .edgeEffect(EdgeEffect.Spring)
+    }
+    .title(this.pageTitle(name))
+  }
+
+  @Builder
+  saveButton() {
+    ActionButton({
+      label: this.dirty() ? $r('app.string.set_save') : $r('app.string.set_saved'),
+      variant: ButtonVariant.Primary,
+      disabled: !this.dirty(),
+      action: (): void => this.saveSettings()
+    })
+  }
+
+  @Builder
+  serverPage() {
+    Column({ space: Space.lg }) {
+      Card() {
+        FormField({
+          label: $r('app.string.set_server'),
+          placeholder: 'https://headscale.example.com',
+          hint: $r('app.string.set_server_hint'),
+          error: this.urlError(),
+          value: $serverUrl
+        })
+      }
+      this.saveButton()
     }
     .width('100%')
-    .height('100%')
-    .backgroundColor(Palette.page)
+  }
+
+  @Builder
+  keyPage() {
+    Column({ space: Space.lg }) {
+      Card() {
+        FormField({
+          label: $r('app.string.set_authkey'),
+          placeholder: $r('app.string.set_authkey_placeholder'),
+          hint: $r('app.string.set_authkey_hint'),
+          password: true,
+          value: $authKey
+        })
+      }
+      this.saveButton()
+    }
+    .width('100%')
+  }
+
+  @Builder
+  devicePage() {
+    Column({ space: Space.lg }) {
+      Card() {
+        FormField({
+          label: $r('app.string.set_device_name'),
+          placeholder: $r('app.string.set_device_name'),
+          hint: $r('app.string.set_device_hint'),
+          value: $machineName
+        })
+      }
+      this.saveButton()
+    }
+    .width('100%')
+  }
+
+  @Builder
+  languagePage() {
+    Column({ space: Space.lg }) {
+      Card() {
+        SectionHead({
+          title: $r('app.string.settings_language'),
+          desc: $r('app.string.settings_language_desc')
+        })
+        // 三档做成可点的胶囊, 规格与 Chip 一致(micro 字号 + pill 圆角 + token 配色)。
+        Row({ space: Space.sm }) {
+          this.langChip($r('app.string.language_system'), LANG_SYSTEM)
+          this.langChip($r('app.string.language_zh'), LANG_ZH)
+          this.langChip($r('app.string.language_en'), LANG_EN)
+        }
+        .width('100%')
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  langChip(label: ResourceStr, pref: string) {
+    Text(label)
+      .fontSize(Type.micro)
+      .lineHeight(Type.microLine)
+      .padding({ left: Space.md, right: Space.md, top: Space.xs, bottom: Space.xs })
+      .borderRadius(Radius.pill)
+      .backgroundColor(this.langBg(pref))
+      .fontColor(this.langFg(pref))
+      .onClick(() => {
+        this.pickLanguage(pref)
+      })
+  }
+
+  @Builder
+  selfTestPage() {
+    Column({ space: Space.lg }) {
+      Card() {
+        SectionHead({
+          title: $r('app.string.set_self_test'),
+          desc: $r('app.string.set_self_test_desc')
+        })
+        ActionButton({
+          label: $r('app.string.set_run_self_test'),
+          variant: ButtonVariant.Neutral,
+          symbol: Icon.diagnostics,
+          loading: this.diagBusy,
+          disabled: this.diagBusy,
+          action: (): void => {
+            this.runDiagnostics()
+          }
+        })
+        this.diagMetaRow()
+        if (this.diagBusy) {
+          Row({ space: Space.sm }) {
+            LoadingProgress()
+              .width(Size.iconAction)
+              .height(Size.iconAction)
+              .color(Palette.accentIcon)
+            Text(this.diagStage)
+              .fontSize(Type.caption)
+              .fontColor(Palette.textSecondary)
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+        }
+        if (hasDiag(this.coreResult)) {
+          DiagSection({ title: $r('app.string.diag_core'), raw: this.coreResult })
+        }
+        if (hasDiag(this.ifResult)) {
+          DiagSection({ title: $r('app.string.diag_ifprobe'), raw: this.ifResult })
+        }
+        if (hasDiag(this.netResult)) {
+          DiagSection({ title: $r('app.string.diag_net'), raw: this.netResult })
+        }
+        this.diagCopyRow()
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  controlTestPage() {
+    Column({ space: Space.lg }) {
+      Card() {
+        SectionHead({
+          title: $r('app.string.set_control_test'),
+          desc: $r('app.string.set_control_test_desc')
+        })
+        ActionButton({
+          label: $r('app.string.set_run_control_test'),
+          variant: ButtonVariant.Neutral,
+          symbol: Icon.server,
+          disabled: this.diagBusy,
+          action: (): void => this.startControlTest()
+        })
+        this.diagMetaRow()
+        if (hasDiag(this.controlResult)) {
+          DiagSection({ title: $r('app.string.diag_control'), raw: this.controlResult })
+        }
+        this.diagCopyRow()
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  diagMetaRow() {
+    Column({ space: Space.xs }) {
+      if (this.diagRunText !== '') {
+        Row() {
+          Text(this.diagRunText)
+            .fontSize(Type.micro)
+            .fontColor(this.diagIsStale ? Palette.warn : Palette.textTertiary)
+            .layoutWeight(1)
+          InlineAction({
+            label: $r('app.string.diag_clear'),
+            symbol: Icon.trash,
+            action: (): void => this.clearDiag()
+          })
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+      }
+      if (this.diagIsStale) {
+        Text($r('app.string.diag_stale'))
+          .fontSize(Type.micro)
+          .fontColor(Palette.warn)
+          .width('100%')
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  diagCopyRow() {
+    if (hasDiag(this.allDiagText())) {
+      Row() {
+        Blank()
+        InlineAction({
+          label: $r('app.string.diag_copy_all'),
+          symbol: Icon.copy,
+          action: (): void => this.copyAll()
+        })
+      }
+      .width('100%')
+    }
+  }
+
+  @Builder
+  dnsProbePage() {
+    Column({ space: Space.lg }) {
+      Card() {
+        SectionHead({
+          title: $r('app.string.set_dns_test'),
+          desc: $r('app.string.set_dns_test_desc')
+        })
+        FormField({
+          label: $r('app.string.set_dns_name'),
+          placeholder: 'xxx.mesh.example.com',
+          hint: $r('app.string.set_dns_name_hint'),
+          value: $dnsProbeName
+        })
+        ActionButton({
+          label: this.dnsProbePending ? $r('app.string.set_dns_running') : $r('app.string.set_dns_run'),
+          variant: ButtonVariant.Neutral,
+          symbol: Icon.dns,
+          loading: this.dnsProbePending,
+          disabled: this.dnsProbePending,
+          action: (): void => this.runDnsProbe()
+        })
+        if (this.dnsProbeResult !== '') {
+          Text(this.dnsProbeResult)
+            .fontSize(Type.micro)
+            .fontColor(Palette.textTertiary)
+            .lineHeight(Type.microLine)
+            .width('100%')
+            .copyOption(CopyOptions.LocalDevice)
+        }
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  aboutPage() {
+    Column({ space: Space.lg }) {
+      Card() {
+        SectionHead({ title: $r('app.string.set_about') })
+        Text($r('app.string.about_intro'))
+          .fontSize(Type.caption)
+          .fontColor(Palette.textSecondary)
+          .lineHeight(Type.captionLine)
+          .width('100%')
+        Divider().color(Palette.divider).strokeWidth(0.5)
+        SectionHead({ title: $r('app.string.about_quickstart') })
+        this.howTo(1, $r('app.string.about_step1'))
+        this.howTo(2, $r('app.string.about_step2'))
+        this.howTo(3, $r('app.string.about_step3'))
+        Divider().color(Palette.divider).strokeWidth(0.5)
+        KeyValueRow({
+          label: $r('app.string.about_version'),
+          value: this.versionName !== '' ? this.versionName : '0.9.0',
+          valueTone: Tone.Neutral
+        })
+        KeyValueRow({
+          label: $r('app.string.about_protocol'),
+          value: 'WireGuard / Noise / MagicDNS',
+          valueTone: Tone.Neutral
+        })
+        Row({ space: Space.sm }) {
+          SymbolGlyph(Icon.secure)
+            .fontSize(Size.iconInline)
+            .fontColor([Palette.iconSecondary])
+          Text($r('app.string.about_local_only'))
+            .fontSize(Type.micro)
+            .fontColor(Palette.textQuaternary)
+            .lineHeight(Type.microLine)
+            .layoutWeight(1)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Top)
+      }
+
+      ActionButton({
+        label: $r('app.string.about_clear_all'),
+        variant: ButtonVariant.Danger,
+        symbol: Icon.trash,
+        action: (): void => this.confirmClear()
+      })
+    }
+    .width('100%')
   }
 
   // "关于"里的一行使用说明
   @Builder
-  howTo(index: number, text: string) {
+  howTo(index: number, text: ResourceStr) {
     Row({ space: Space.sm }) {
       Text(`${index}`)
         .fontSize(Type.micro)
