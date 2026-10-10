@@ -2,6 +2,7 @@ import { HomeView } from '../view/HomeView'
 import { NodesView } from '../view/NodesView'
 import { SettingsView } from '../view/SettingsView'
 import { Palette, Type, Space, Size, Icon } from '../common/Theme'
+import { textOf } from '../common/Locale'
 
 @Entry
 @Component
@@ -18,14 +19,14 @@ struct Index {
     return Icon.tabHome
   }
 
-  private labelOf(index: number): string {
+  private labelOf(index: number): ResourceStr {
     if (index === 1) {
-      return '节点'
+      return $r('app.string.tab_nodes')
     }
     if (index === 2) {
-      return '设置'
+      return $r('app.string.tab_settings')
     }
-    return '概览'
+    return $r('app.string.tab_overview')
   }
 
   @Builder
@@ -41,7 +42,7 @@ struct Index {
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
-    .accessibilityText(this.labelOf(index))
+    .accessibilityText(textOf(this.getUIContext().getHostContext(), this.labelOf(index)))
   }
 
   build() {

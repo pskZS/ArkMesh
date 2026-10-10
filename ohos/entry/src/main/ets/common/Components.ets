@@ -1,5 +1,6 @@
 //
 import { Palette, Type, Space, Radius, Size, Icon, Tone, toneColor, toneIcon } from './Theme'
+import { textOf } from './Locale'
 import { DiagItem, DiagStatus, countStatus, parseDiag, sortDiag } from './DiagParser'
 
 @Builder
@@ -36,8 +37,8 @@ export struct Card {
 // 卡片标题 + 一句说明。说明可省。
 @Component
 export struct SectionHead {
-  @Prop title: string = ''
-  @Prop desc: string = ''
+  @Prop title: ResourceStr = ''
+  @Prop desc: ResourceStr = ''
 
   build() {
     Column({ space: Space.xs }) {
@@ -88,7 +89,7 @@ export struct StatusDot {
 // 小标签：通过/失败/在线/离线 这类短状态词。
 @Component
 export struct Chip {
-  @Prop label: string = ''
+  @Prop label: ResourceStr = ''
   @Prop tone: Tone = Tone.Neutral
 
   build() {
@@ -105,8 +106,8 @@ export struct Chip {
 // 一行"标签 + 值"。可复制、可点进下一页，两种意图互斥。
 @Component
 export struct KeyValueRow {
-  @Prop label: string = ''
-  @Prop value: string = ''
+  @Prop label: ResourceStr = ''
+  @Prop value: ResourceStr = ''
   @Prop valueTone: Tone = Tone.Neutral
   @Prop copyable: boolean = false
   @Prop arrow: boolean = false
@@ -161,7 +162,7 @@ export struct KeyValueRow {
 // 主按钮：整行宽的胶囊。四种语义变体，颜色全部来自 token。
 @Component
 export struct ActionButton {
-  @Prop label: string = ''
+  @Prop label: ResourceStr = ''
   @Prop variant: ButtonVariant = ButtonVariant.Primary
   @Prop loading: boolean = false
   @Prop disabled: boolean = false
@@ -220,7 +221,7 @@ export struct ActionButton {
     .height(Size.buttonHeight)
     .backgroundColor(this.bg())
     .enabled(!this.disabled && !this.loading)
-    .accessibilityText(this.label)
+    .accessibilityText(textOf(this.getUIContext().getHostContext(), this.label))
     .onClick(() => this.action())
   }
 }
@@ -228,7 +229,7 @@ export struct ActionButton {
 // 行内动作：图标 + 文字，没有按钮底色。用在卡片标题栏这种次要操作上。
 @Component
 export struct InlineAction {
-  @Prop label: string = ''
+  @Prop label: ResourceStr = ''
   @Prop disabled: boolean = false
   @Prop busy: boolean = false
   symbol: Resource = Icon.chevron
@@ -254,7 +255,7 @@ export struct InlineAction {
     .constraintSize({ minHeight: Space.hero })
     .padding({ left: Space.sm, right: Space.sm })
     .enabled(!this.disabled)
-    .accessibilityText(this.label)
+    .accessibilityText(textOf(this.getUIContext().getHostContext(), this.label))
     .onClick(() => this.action())
   }
 }
@@ -262,10 +263,10 @@ export struct InlineAction {
 //
 @Component
 export struct FormField {
-  @Prop label: string = ''
-  @Prop placeholder: string = ''
-  @Prop hint: string = ''
-  @Prop error: string = ''
+  @Prop label: ResourceStr = ''
+  @Prop placeholder: ResourceStr = ''
+  @Prop hint: ResourceStr = ''
+  @Prop error: ResourceStr = ''
   @Prop password: boolean = false
   @Link value: string
   @State reveal: boolean = false
@@ -313,7 +314,7 @@ export struct FormField {
           .type(this.password && !this.reveal ? InputType.Password : InputType.Normal)
           .showPasswordIcon(false)
           .border({ width: 1, color: this.error !== '' ? Palette.danger : Color.Transparent })
-          .accessibilityText(this.label)
+          .accessibilityText(textOf(this.getUIContext().getHostContext(), this.label))
           .onChange((v: string) => {
             this.value = v
           })
@@ -353,8 +354,8 @@ export struct FormField {
 
 @Component
 export struct EmptyState {
-  @Prop title: string = ''
-  @Prop desc: string = ''
+  @Prop title: ResourceStr = ''
+  @Prop desc: ResourceStr = ''
   symbol: Resource = Icon.statusInfo
 
   build() {
@@ -446,7 +447,7 @@ struct DiagRow {
 //
 @Component
 export struct DiagSection {
-  @Prop title: string = ''
+  @Prop title: ResourceStr = ''
   @Prop raw: string = ''
   @Prop note: string = ''
   @State showPass: boolean = false

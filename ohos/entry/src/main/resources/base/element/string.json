@@ -15,6 +15,46 @@
     {
       "name": "ArkMeshVpnAbility_desc",
       "value": "ArkMesh VPN 扩展能力"
+    },
+    {
+      "name": "tab_overview",
+      "value": "概览"
+    },
+    {
+      "name": "tab_nodes",
+      "value": "节点"
+    },
+    {
+      "name": "tab_settings",
+      "value": "设置"
+    },
+    {
+      "name": "settings_language",
+      "value": "语言"
+    },
+    {
+      "name": "settings_language_desc",
+      "value": "选择界面语言。切换需要重启应用才会生效(系统只在启动时按语言加载资源)。"
+    },
+    {
+      "name": "language_system",
+      "value": "跟随系统"
+    },
+    {
+      "name": "language_zh",
+      "value": "简体中文"
+    },
+    {
+      "name": "language_en",
+      "value": "English"
+    },
+    {
+      "name": "language_saved_toast",
+      "value": "已选择, 重启后生效"
+    },
+    {
+      "name": "language_restart_now",
+      "value": "立即重启"
     }
   ]
 }

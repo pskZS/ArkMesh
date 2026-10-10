@@ -2,6 +2,7 @@ import { UIAbility, Want, AbilityConstant } from '@kit.AbilityKit'
 import { window } from '@kit.ArkUI'
 import { storageUtils } from '../core/StorageUtils'
 import { powerManager } from '../core/PowerManager'
+import { LocaleManager } from '../common/Locale'
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam) {
@@ -12,6 +13,7 @@ export default class EntryAbility extends UIAbility {
     } catch (err) {
       console.error('Failed to init storage:', err)
     }
+    LocaleManager.applySaved()
   }
 
   onWindowStageCreate(windowStage: window.WindowStage) {

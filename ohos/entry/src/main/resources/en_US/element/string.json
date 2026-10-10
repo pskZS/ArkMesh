@@ -1,0 +1,60 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "ArkMesh client for HarmonyOS"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "ArkMesh client for HarmonyOS"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "ArkMesh"
+    },
+    {
+      "name": "ArkMeshVpnAbility_desc",
+      "value": "ArkMesh VPN extension"
+    },
+    {
+      "name": "tab_overview",
+      "value": "Overview"
+    },
+    {
+      "name": "tab_nodes",
+      "value": "Peers"
+    },
+    {
+      "name": "tab_settings",
+      "value": "Settings"
+    },
+    {
+      "name": "settings_language",
+      "value": "Language"
+    },
+    {
+      "name": "language_system",
+      "value": "System default"
+    },
+    {
+      "name": "language_zh",
+      "value": "简体中文"
+    },
+    {
+      "name": "language_en",
+      "value": "English"
+    },
+    {
+      "name": "settings_language_desc",
+      "value": "Pick the interface language. A restart is required — the system only loads resources by language at launch."
+    },
+    {
+      "name": "language_saved_toast",
+      "value": "Saved. Applies after restart."
+    },
+    {
+      "name": "language_restart_now",
+      "value": "Restart now"
+    }
+  ]
+}
