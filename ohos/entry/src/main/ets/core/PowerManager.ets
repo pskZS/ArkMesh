@@ -14,27 +14,19 @@ import { backgroundTaskManager } from '@kit.BackgroundTasksKit'
 class PowerManagerImpl {
   private isBackgroundTaskRunning = false
   private runningLock: object | null = null
-  private context: common.UIAbilityContext | null = null
+  private context: common.Context | null = null
 
-  /**
-   * 初始化：从 Ability 生命周期传入 context
-   * 替代已弃用的 getContext() 全局函数
-   */
-  init(context: common.UIAbilityContext): void {
+  init(context: common.Context): void {
     this.context = context
   }
 
-  /**
-   * 启动后台保活任务
-   * 在 HarmonyOS NEXT 中，VPN 服务需要保持后台运行
-   */
-  async startBackgroundTask(): Promise<void> {
+  async startBackgroundTask(): Promise<string> {
     if (this.isBackgroundTaskRunning) {
-      return
+      return ''
     }
     if (!this.context) {
       console.warn('ArkMesh: PowerManager 未初始化 context，跳过后台保活')
-      return
+      return '未初始化 context'
     }
 
     try {
@@ -64,9 +56,11 @@ class PowerManagerImpl {
 
       this.isBackgroundTaskRunning = true
       console.info('ArkMesh: 后台保活任务已启动')
+      return ''
     } catch (err) {
       const error = err as BusinessError
       console.error('ArkMesh: 启动后台保活任务失败:', error.code, error.message)
+      return `code=${error.code} ${error.message}`
     }
   }
 

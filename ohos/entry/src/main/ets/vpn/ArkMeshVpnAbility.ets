@@ -3,6 +3,7 @@ import { Want } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { arkmeshNative } from '../core/ArkMeshNative'
 import { TunnelStatusStore, GoCoreStatus, GoPeer, GoPing } from '../core/TunnelStatusStore'
+import { powerManager } from '../core/PowerManager'
 
 // Address class for VPN configuration (matches NetAddress shape)
 class Address {
@@ -72,6 +73,10 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
   private goStatsTimer: number = -1
   private statusTimer: number = -1
   private statusStore: TunnelStatusStore | null = null
+  // 独立于状态快照的心跳定时器, 以及最近一次已知的核心状态。
+  // 心跳必须与快照分开: 见 TunnelStatusStore 里 TunnelHeart 的注释。
+  private heartTimer: number = -1
+  private lastCoreState: string = 'boot'
 
   private lastDnsProbe: string = ''
   private lastDnsProbeSeq: number = 0
@@ -98,12 +103,48 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
   onDestroy() {
     console.info('[ArkMeshVpn] onDestroy')
     this.isRunning = false
+    this.note('destroy', `最后可见状态=${this.lastCoreState}`)
     this.stopGoStatsTicker()
     this.stopStatusWriter()
+    this.stopHeartbeat()
+    powerManager.stopBackgroundTask()
+      .catch((e: Error): void => console.warn(`[ArkMeshVpn] 停止后台保活失败: ${e.message}`))
     const rc: string = arkmeshNative.coreControlDown()
     console.info(`[ArkMeshVpn] coreControlDown: ${rc}`)
     this.writeStopped()
     this.cleanupVpn()
+  }
+
+  private note(kind: string, detail: string): void {
+    console.info(`[ArkMeshVpn] EVENT ${kind} ${detail}`)
+    const store = this.statusStore
+    if (store !== null) {
+      store.logEvent(kind, detail)
+    }
+  }
+
+  private startHeartbeat(): void {
+    if (this.heartTimer !== -1) {
+      return
+    }
+    const store = this.statusStore
+    if (store === null) {
+      return
+    }
+    store.writeHeart(this.lastCoreState)
+    this.heartTimer = setInterval(() => {
+      const s = this.statusStore
+      if (s !== null) {
+        s.writeHeart(this.lastCoreState)
+      }
+    }, 2000)
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartTimer !== -1) {
+      clearInterval(this.heartTimer)
+      this.heartTimer = -1
+    }
   }
 
   private async runGoCoreSpike(want: Want): Promise<void> {
@@ -144,7 +185,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
         await new Promise<void>((resolve) => setTimeout(resolve, 3000))
         const raw = arkmeshNative.coreControlStatus()
         console.info(`[GoCoreSpike] status: ${raw}`)
-        if (raw.indexOf('"state":"up"') >= 0) {
+        if (raw.indexOf('"state":"up"') >= 0 || raw.indexOf('"state":"registered"') >= 0) {
           console.info('[GoCoreSpike] PASS 控制面已连接 (见上方 nodeIPs/dnsName)')
           return
         }
@@ -193,7 +234,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
         return
       }
       console.info(`[GoTunnel] 第1步 无 TUN 注册已启动 exitNode=${exitNode !== '' ? exitNode : '(无)'}`)
-      const st1 = await this.pollGoCore('注册', 105000)
+      const st1 = await this.pollGoCore('注册', 105000, false)
       if (st1 === null) {
         return
       }
@@ -229,12 +270,15 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
         return
       }
       console.info('[GoTunnel] 第3步 带 TUN 重建 tsnet 已受理')
-      const st2 = await this.pollGoCore('重建', 105000)
+      const st2 = await this.pollGoCore('重建', 105000, true)
       if (st2 === null) {
         return
       }
       this.isRunning = true
       this.startGoStatsTicker()
+      powerManager.init(this.context)
+      const keepaliveErr: string = await powerManager.startBackgroundTask()
+      this.note('keepalive', keepaliveErr === '' ? 'DATA_TRANSFER 已申请' : `申请失败: ${keepaliveErr}`)
       const st3 = await this.awaitPeers(20000)
       const ips2: string[] = st3.nodeIPs !== undefined ? st3.nodeIPs : []
       const peerList: GoPeer[] = st3.peerList !== undefined ? st3.peerList : []
@@ -262,7 +306,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
   }
 
   //
-  private async pollGoCore(label: string, timeoutMs: number): Promise<GoCoreStatus | null> {
+  private async pollGoCore(label: string, timeoutMs: number, requireTun: boolean): Promise<GoCoreStatus | null> {
     const deadline = Date.now() + timeoutMs
     let last: GoCoreStatus | null = null
     while (Date.now() < deadline) {
@@ -279,6 +323,10 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       }
       last = st
       if (st.state === 'up') {
+        return st
+      }
+      // 第 1 步只要"注册完成"(控制面通了, 拿到了 IP, 但 TUN 还没挂) —— Go 这时报
+      if (st.state === 'registered' && !requireTun) {
         return st
       }
       if (st.state === 'failed') {
@@ -418,6 +466,9 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     this.statusStore = new TunnelStatusStore(dir)
     const boot: GoCoreStatus = { state: 'boot' }
     this.statusStore.write(boot)
+    this.lastCoreState = 'boot'
+    this.startHeartbeat()
+    this.note('boot', '扩展进程起来, 状态通道已建立')
     console.info('[GoTunnel] boot 快照已落盘, 状态定时器启动')
     if (this.statusTimer === -1) {
       this.statusTimer = setInterval(() => this.publishStatus(), 2000)
@@ -433,7 +484,17 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     try {
       st = JSON.parse(arkmeshNative.coreControlStatus()) as GoCoreStatus
     } catch (err) {
+      // 快照写不出来的两种原因之一(Go 返回了不可解析的内容)。只记一次, 否则每 2s
+      if (this.lastCoreState !== 'unreadable') {
+        const e = err as BusinessError
+        this.note('unreadable', `coreControlStatus 返回不可解析内容: ${e.message}`)
+        this.lastCoreState = 'unreadable'
+      }
       return
+    }
+    if (st.state !== this.lastCoreState) {
+      this.note('state', `${this.lastCoreState} -> ${st.state}`)
+      this.lastCoreState = st.state
     }
     store.write(st)
     this.handleDnsProbeRequest(st)
@@ -483,6 +544,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       return
     }
     const failed: GoCoreStatus = { state: 'failed', error: msg, failKind: kind }
+    this.note('fail', `${kind} ${msg}`)
     if (from !== null) {
       failed.backendState = from.backendState
       failed.health = from.health

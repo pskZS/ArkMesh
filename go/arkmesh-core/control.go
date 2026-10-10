@@ -373,6 +373,10 @@ func controlStatusJSON() string {
 		PathPings: pathPings,
 		ExitWant:  exitWant,
 	}
+
+	if state == "up" && tunDev == nil {
+		out.State = "registered"
+	}
 	if tunDev != nil {
 		out.TunStats = tunDev.stats()
 	}

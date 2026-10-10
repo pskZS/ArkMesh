@@ -3,9 +3,11 @@ import { storageUtils } from '../core/StorageUtils'
 import {
   TunnelStatusStore,
   TunnelSnapshot,
+  TunnelHeart,
   GoCoreStatus,
   ExitNodeOption,
-  SNAPSHOT_STALE_MS
+  SNAPSHOT_STALE_MS,
+  HEART_STALE_MS
 } from '../core/TunnelStatusStore'
 import { TunnelControl } from '../core/TunnelControl'
 import { BusinessError } from '@kit.BasicServicesKit'
@@ -17,6 +19,8 @@ import { requestDiagnostics } from '../common/UiBus'
 const START_GRACE_MS = 60000
 
 const STALE_FLIP_HITS = 2
+
+const MAX_AUTO_RECONNECT = 3
 
 @Component
 export struct HomeView {
@@ -37,6 +41,7 @@ export struct HomeView {
   private statusTimerId: number = -1
   private pendingStartAt: number = 0
   private staleHits: number = 0
+  private reconnectTries: number = 0
   private store: TunnelStatusStore | null = null
 
   aboutToAppear() {
@@ -78,7 +83,9 @@ export struct HomeView {
     this.failDetail = ''
     this.failExpanded = false
     this.loginUrl = ''
+    this.reconnectTries = 0
     this.pendingStartAt = Date.now()
+    storageUtils.setString('wantConnected', '1')
     TunnelControl.start()
       .then(() => {
         console.info('[GoTunnel] VPN 扩展已启动(goTunnel 模式)')
@@ -94,6 +101,8 @@ export struct HomeView {
 
   stopTunnel() {
     this.pendingStartAt = 0
+    this.reconnectTries = 0
+    storageUtils.setString('wantConnected', '0')
     this.statusMessage = '正在断开'
     this.statusDetail = '正在通知扩展进程释放隧道'
     TunnelControl.stop()
@@ -163,10 +172,13 @@ export struct HomeView {
       this.showNoTunnel('未连接')
       return
     }
-    // stopped 是扩展 onDestroy 亲手写的最后一句话, 不参与过期判定 —— 否则正常断开
     if (snap.core.state === 'stopped') {
       this.staleHits = 0
-      this.showNoTunnel('已断开')
+      if (this.wantsConnection()) {
+        this.autoReconnect('隧道进程被系统结束')
+      } else {
+        this.showNoTunnel('已断开')
+      }
       return
     }
     if (Date.now() - snap.updatedAt > SNAPSHOT_STALE_MS) {
@@ -175,8 +187,19 @@ export struct HomeView {
         return
       }
       const goneSecs: number = Math.round((Date.now() - snap.updatedAt) / 1000)
+      const heart: TunnelHeart | null = store.readHeart()
+      if (heart !== null && Date.now() - heart.at < HEART_STALE_MS) {
+        if (this.status === ArkMeshStatus.CONNECTED || this.status === ArkMeshStatus.CONNECTING) {
+          this.statusDetail = `状态刷新已延迟 ${goneSecs}s(后台进程仍在, pid=${heart.pid})`
+          return
+        }
+      }
+      if (this.wantsConnection()) {
+        this.autoReconnect(`隧道进程 ${goneSecs}s 无心跳`)
+        return
+      }
       this.showNoTunnel('隧道已停止',
-        `后台隧道进程 ${goneSecs}s 没有再更新状态, 通常是被系统回收了; 重新点连接即可恢复`)
+        `后台隧道进程 ${goneSecs}s 没有更新状态也没有心跳, 进程已经不在了; 重新点连接即可恢复`)
       return
     }
 
@@ -190,6 +213,7 @@ export struct HomeView {
       this.failDetail = ''
       this.failExpanded = false
       this.loginUrl = ''
+      this.reconnectTries = 0
       const ips: string[] = core.nodeIPs !== undefined ? core.nodeIPs : []
       this.meshIP = ips.length > 0 ? ips[0] : ''
       const rawName: string = core.dnsName !== undefined ? core.dnsName : ''
@@ -214,13 +238,25 @@ export struct HomeView {
       }
       return
     }
+    // 控制面注册完了、IP 拿到了, 但设备流量还没接进隧道(建隧第 1 步与第 3 步之间)。
+    if (core.state === 'registered') {
+      this.status = ArkMeshStatus.CONNECTING
+      this.statusMessage = '正在接入设备流量'
+      this.statusDetail = '设备已在网络上注册完成, 正在把本机流量接进隧道'
+      this.failDetail = ''
+      this.loginUrl = ''
+      return
+    }
+
     if (core.state === 'failed') {
       const kind: string = core.failKind !== undefined ? core.failKind : 'unknown'
       this.status = ArkMeshStatus.ERROR
       this.statusMessage = kind === 'needs_login' ? '需要完成登录' : '连接失败'
       this.statusDetail = core.error !== undefined && core.error !== '' ? core.error : '隧道未能建立'
       this.loginUrl = kind === 'needs_login' && core.authUrl !== undefined ? core.authUrl : ''
-      this.failDetail = this.describeAttempt(core)
+      const attempt: string = this.describeAttempt(core)
+      const trail: string = this.describeEventTrail()
+      this.failDetail = trail === '' ? attempt : `${attempt}\n${trail}`
       return
     }
 
@@ -276,6 +312,55 @@ export struct HomeView {
     return lines.join('\n')
   }
 
+  private describeEventTrail(): string {
+    const store = this.statusStore()
+    if (store === null) {
+      return ''
+    }
+    const events: string[] = store.readEvents()
+    if (events.length === 0) {
+      return ''
+    }
+    const from: number = events.length > 8 ? events.length - 8 : 0
+    const tail: string[] = events.slice(from)
+    return `--- 事件流水(最后 ${tail.length} 条) ---\n${tail.join('\n')}`
+  }
+
+  private wantsConnection(): boolean {
+    return storageUtils.getString('wantConnected', '0') === '1'
+  }
+
+  private autoReconnect(reason: string): void {
+    if (this.reconnectTries >= MAX_AUTO_RECONNECT) {
+      this.status = ArkMeshStatus.ERROR
+      this.statusMessage = '隧道反复中断'
+      this.statusDetail = `已自动重连 ${this.reconnectTries} 次仍未挂上(${reason}), ` +
+        '先跑诊断, 或到设置里确认服务器地址与密钥'
+      const trail: string = this.describeEventTrail()
+      this.failDetail = trail
+      return
+    }
+    this.reconnectTries++
+    this.staleHits = 0
+    this.pendingStartAt = Date.now()
+    this.failDetail = ''
+    this.loginUrl = ''
+    this.status = ArkMeshStatus.CONNECTING
+    this.statusMessage = '正在自动重连'
+    this.statusDetail = `隧道中断了(${reason}), 正在自动重连 第 ${this.reconnectTries}/${MAX_AUTO_RECONNECT} 次`
+    console.warn(`[HomeView] 自动重连 ${this.reconnectTries}/${MAX_AUTO_RECONNECT}: ${reason}`)
+    TunnelControl.start()
+      .then(() => {
+        console.info('[HomeView] 自动重连已拉起扩展进程')
+      })
+      .catch((e: Error) => {
+        this.status = ArkMeshStatus.ERROR
+        this.statusMessage = '自动重连失败'
+        this.statusDetail = e.message
+        this.pendingStartAt = 0
+      })
+  }
+
   private showNoTunnel(msg: string, reason: string = ''): void {
     if (this.pendingStartAt !== 0) {
       const waited: number = Date.now() - this.pendingStartAt
@@ -329,6 +414,16 @@ export struct HomeView {
       default:
         return Icon.statusOff
     }
+  }
+
+  private errorCardTitle(): string {
+    if (this.loginUrl !== '') {
+      return '这台服务器要求浏览器登录'
+    }
+    if (this.statusMessage === '隧道反复中断' || this.statusMessage === '自动重连失败') {
+      return '隧道断了, 自动重连也没接上'
+    }
+    return '连接没有成功'
   }
 
   private connectLabel(): string {
@@ -434,7 +529,7 @@ export struct HomeView {
                 .fontSize(Size.iconAction)
                 .fontColor([Palette.danger])
               Column({ space: Space.xxs }) {
-                Text(this.loginUrl !== '' ? '这台服务器要求浏览器登录' : '连接没有成功')
+                Text(this.errorCardTitle())
                   .fontSize(Type.body)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(Palette.textPrimary)

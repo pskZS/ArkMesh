@@ -1,6 +1,7 @@
 //
 import { fileIo } from '@kit.CoreFileKit'
 import { BusinessError } from '@kit.BasicServicesKit'
+import { process } from '@kit.ArkTS'
 
 
 export interface GoPeer {
@@ -72,6 +73,22 @@ const DNS_PROBE_REQ_FILE = 'arkmesh_dnsprobe_req.json'
 
 export const SNAPSHOT_STALE_MS = 8000
 
+//
+//
+export interface TunnelHeart {
+  at: number
+  pid: number
+  state: string
+}
+
+const HEART_FILE = 'arkmesh_heart.json'
+const EVENTS_FILE = 'arkmesh_events.log'
+
+export const HEART_STALE_MS = 8000
+
+// 事件流水的行数上限。只在状态跃迁、保活结果、进程生死时写, 一次连接几十行。
+const EVENT_KEEP_LINES = 200
+
 export class TunnelStatusStore {
   private readonly dir: string
 
@@ -140,6 +157,79 @@ export class TunnelStatusStore {
       const e = err as BusinessError
       console.warn(`[TunnelStatus] 读状态文件失败: ${e.message}`)
       return null
+    }
+  }
+
+  private heartPathOf(): string {
+    return `${this.dir}/${HEART_FILE}`
+  }
+
+  private eventsPathOf(): string {
+    return `${this.dir}/${EVENTS_FILE}`
+  }
+
+  // 扩展侧心跳: 不查 Go、不碰状态, 只证明进程还活着。
+  writeHeart(state: string): void {
+    const heart: TunnelHeart = { at: Date.now(), pid: process.pid, state: state }
+    try {
+      const f = fileIo.openSync(this.heartPathOf(),
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
+      fileIo.writeSync(f.fd, JSON.stringify(heart))
+      fileIo.closeSync(f.fd)
+    } catch (err) {
+      const e = err as BusinessError
+      console.warn(`[TunnelStatus] 写心跳失败: ${e.message}`)
+    }
+  }
+
+  readHeart(): TunnelHeart | null {
+    try {
+      if (!fileIo.accessSync(this.heartPathOf())) {
+        return null
+      }
+      const text = fileIo.readTextSync(this.heartPathOf())
+      if (text === '') {
+        return null
+      }
+      return JSON.parse(text) as TunnelHeart
+    } catch (err) {
+      return null
+    }
+  }
+
+  logEvent(kind: string, detail: string): void {
+    const line = `${new Date().toISOString()} pid=${process.pid} ${kind} ${detail}`
+    try {
+      let text: string = ''
+      if (fileIo.accessSync(this.eventsPathOf())) {
+        text = fileIo.readTextSync(this.eventsPathOf())
+      }
+      const lines: string[] = text.split('\n').filter((s: string): boolean => s !== '')
+      lines.push(line)
+      const keep: string[] = lines.length > EVENT_KEEP_LINES
+        ? lines.slice(lines.length - EVENT_KEEP_LINES) : lines
+      const out: string = keep.join('\n') + '\n'
+      const tmp: string = `${this.eventsPathOf()}.tmp`
+      const f = fileIo.openSync(tmp,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
+      fileIo.writeSync(f.fd, out)
+      fileIo.closeSync(f.fd)
+      fileIo.renameSync(tmp, this.eventsPathOf())
+    } catch (err) {
+      const e = err as BusinessError
+      console.warn(`[TunnelStatus] 写事件流水失败: ${e.message}`)
+    }
+  }
+
+  readEvents(): string[] {
+    try {
+      if (!fileIo.accessSync(this.eventsPathOf())) {
+        return []
+      }
+      const text = fileIo.readTextSync(this.eventsPathOf())
+      return text.split('\n').filter((s: string): boolean => s !== '')
+    } catch (err) {
+      return []
     }
   }
 
