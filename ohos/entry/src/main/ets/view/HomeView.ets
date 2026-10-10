@@ -461,21 +461,22 @@ export struct HomeView {
   }
 
   build() {
-    Scroll() {
+    Column() {
+      Row({ space: Space.sm }) {
+        Image($r('app.media.startIcon'))
+          .width(Size.iconHero)
+          .height(Size.iconHero)
+          .borderRadius(Radius.sm)
+        Text('ArkMesh')
+          .fontSize(Type.title)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.textPrimary)
+      }
+      .width('100%')
+      .padding({ left: Space.page, right: Space.page, top: Space.md, bottom: Space.xs })
+
+      Scroll() {
       Column({ space: Space.lg }) {
-        // 顶栏: 品牌标识, 导航交给底部 Tab
-        Row({ space: Space.sm }) {
-          Image($r('app.media.startIcon'))
-            .width(Size.iconHero)
-            .height(Size.iconHero)
-            .borderRadius(Radius.sm)
-          Text('ArkMesh')
-            .fontSize(Type.title)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(Palette.textPrimary)
-        }
-        .width('100%')
-        .padding({ top: Space.md, bottom: Space.xs })
 
         // ==== 状态主卡片 ====
         Card() {
@@ -673,15 +674,18 @@ export struct HomeView {
           .padding({ left: Space.xs, right: Space.xs })
           .alignItems(VerticalAlign.Center)
         }
+        }
+        .width('100%')
+        .padding({ left: Space.page, right: Space.page, bottom: Space.xxl })
       }
+      .layoutWeight(1)
       .width('100%')
-      .padding({ left: Space.page, right: Space.page, bottom: Space.xxl })
+      .scrollBar(BarState.Off)
+      .align(Alignment.Top)
+      .edgeEffect(EdgeEffect.Spring)
     }
     .width('100%')
     .height('100%')
-    .scrollBar(BarState.Off)
-    .align(Alignment.Top)
     .backgroundColor(Palette.page)
-    .edgeEffect(EdgeEffect.Spring)
   }
 }

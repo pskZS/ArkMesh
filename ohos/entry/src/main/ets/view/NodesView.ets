@@ -399,9 +399,8 @@ export struct NodesView {
   }
 
   build() {
-    Scroll() {
-      Column({ space: Space.lg }) {
-        // 顶栏
+    Column() {
+        // 顶栏(吸顶)
         Row() {
           Column({ space: Space.xxs }) {
             Text('节点')
@@ -424,8 +423,11 @@ export struct NodesView {
           })
         }
         .width('100%')
-        .padding({ top: Space.md })
+        .padding({ left: Space.page, right: Space.page, top: Space.md, bottom: Space.sm })
         .alignItems(VerticalAlign.Center)
+
+      Scroll() {
+      Column({ space: Space.lg }) {
 
         // ==== 出口节点 ====
         Card() {
@@ -534,15 +536,18 @@ export struct NodesView {
             }
           }
         }
+        }
+        .width('100%')
+        .padding({ left: Space.page, right: Space.page, bottom: Space.xxl })
       }
+      .layoutWeight(1)
       .width('100%')
-      .padding({ left: Space.page, right: Space.page, bottom: Space.xxl })
+      .scrollBar(BarState.Off)
+      .align(Alignment.Top)
+      .edgeEffect(EdgeEffect.Spring)
     }
     .width('100%')
     .height('100%')
-    .scrollBar(BarState.Off)
-    .align(Alignment.Top)
     .backgroundColor(Palette.page)
-    .edgeEffect(EdgeEffect.Spring)
   }
 }

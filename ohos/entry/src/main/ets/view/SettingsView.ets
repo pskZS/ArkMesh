@@ -2,7 +2,7 @@ import { storageUtils } from '../core/StorageUtils'
 import { arkmeshNative } from '../core/ArkMeshNative'
 import { TunnelControl } from '../core/TunnelControl'
 import { TunnelStatusStore, TunnelSnapshot } from '../core/TunnelStatusStore'
-import { bundleManager, common, Want } from '@kit.AbilityKit'
+import { bundleManager, Want } from '@kit.AbilityKit'
 import { LocaleManager, LANG_SYSTEM, LANG_ZH, LANG_EN } from '../common/Locale'
 import { vpnExtension } from '@kit.NetworkKit'
 import { BusinessError } from '@kit.BasicServicesKit'
@@ -30,9 +30,7 @@ export struct SettingsView {
   @State authKey: string = ''
   @State machineName: string = ''
   @State versionName: string = ''
-  // 界面语言。选中态和"是否需要重启"都存成 @State: build 里只读字段, 不调方法读状态
   @State langPref: string = LANG_SYSTEM
-  @State langNeedsRestart: boolean = false
 
   @State coreResult: string = ''
   @State netResult: string = ''
@@ -476,18 +474,7 @@ export struct SettingsView {
     }
     this.langPref = pref
     LocaleManager.setPreference(pref)
-    this.langNeedsRestart = true
     this.toast($r('app.string.language_saved_toast'))
-  }
-
-  restartForLanguage(): void {
-    try {
-      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-      LocaleManager.restart(ctx)
-    } catch (err) {
-      const e = err as BusinessError
-      this.toast(`重启失败: ${e.message}`)
-    }
   }
 
   private toast(msg: ResourceStr): void {
@@ -500,14 +487,16 @@ export struct SettingsView {
   }
 
   build() {
-    Scroll() {
+    Column() {
+      Text($r('app.string.tab_settings'))
+        .fontSize(Type.title)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Palette.textPrimary)
+        .width('100%')
+        .padding({ left: Space.page, right: Space.page, top: Space.md, bottom: Space.xs })
+
+      Scroll() {
       Column({ space: Space.lg }) {
-        Text($r('app.string.tab_settings'))
-          .fontSize(Type.title)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Palette.textPrimary)
-          .width('100%')
-          .padding({ top: Space.md })
 
         // ==== 语言 ====
         Card() {
@@ -515,48 +504,40 @@ export struct SettingsView {
             title: $r('app.string.settings_language'),
             desc: $r('app.string.settings_language_desc')
           })
+          // 三档做成可点的胶囊, 外观直接复用 Chip 的规格(micro 字号 + pill 圆角),
           Row({ space: Space.sm }) {
-            Button({ type: ButtonType.Capsule, stateEffect: true }) {
-              Text($r('app.string.language_system'))
-                .fontSize(Type.caption)
-                .fontColor(this.langFg(LANG_SYSTEM))
-            }
-            .backgroundColor(this.langBg(LANG_SYSTEM))
-            .layoutWeight(1)
-            .onClick(() => {
-              this.pickLanguage(LANG_SYSTEM)
-            })
-            Button({ type: ButtonType.Capsule, stateEffect: true }) {
-              Text($r('app.string.language_zh'))
-                .fontSize(Type.caption)
-                .fontColor(this.langFg(LANG_ZH))
-            }
-            .backgroundColor(this.langBg(LANG_ZH))
-            .layoutWeight(1)
-            .onClick(() => {
-              this.pickLanguage(LANG_ZH)
-            })
-            Button({ type: ButtonType.Capsule, stateEffect: true }) {
-              Text($r('app.string.language_en'))
-                .fontSize(Type.caption)
-                .fontColor(this.langFg(LANG_EN))
-            }
-            .backgroundColor(this.langBg(LANG_EN))
-            .layoutWeight(1)
-            .onClick(() => {
-              this.pickLanguage(LANG_EN)
-            })
+            Text($r('app.string.language_system'))
+              .fontSize(Type.micro)
+              .lineHeight(Type.microLine)
+              .padding({ left: Space.md, right: Space.md, top: Space.xs, bottom: Space.xs })
+              .borderRadius(Radius.pill)
+              .backgroundColor(this.langBg(LANG_SYSTEM))
+              .fontColor(this.langFg(LANG_SYSTEM))
+              .onClick(() => {
+                this.pickLanguage(LANG_SYSTEM)
+              })
+            Text($r('app.string.language_zh'))
+              .fontSize(Type.micro)
+              .lineHeight(Type.microLine)
+              .padding({ left: Space.md, right: Space.md, top: Space.xs, bottom: Space.xs })
+              .borderRadius(Radius.pill)
+              .backgroundColor(this.langBg(LANG_ZH))
+              .fontColor(this.langFg(LANG_ZH))
+              .onClick(() => {
+                this.pickLanguage(LANG_ZH)
+              })
+            Text($r('app.string.language_en'))
+              .fontSize(Type.micro)
+              .lineHeight(Type.microLine)
+              .padding({ left: Space.md, right: Space.md, top: Space.xs, bottom: Space.xs })
+              .borderRadius(Radius.pill)
+              .backgroundColor(this.langBg(LANG_EN))
+              .fontColor(this.langFg(LANG_EN))
+              .onClick(() => {
+                this.pickLanguage(LANG_EN)
+              })
           }
           .width('100%')
-
-          if (this.langNeedsRestart) {
-            ActionButton({
-              label: $r('app.string.language_restart_now'),
-              variant: ButtonVariant.Primary,
-              symbol: Icon.refresh,
-              action: (): void => this.restartForLanguage()
-            })
-          }
         }
 
         // ==== 服务器 ====
@@ -788,16 +769,19 @@ export struct SettingsView {
           symbol: Icon.trash,
           action: (): void => this.confirmClear()
         })
+        }
+        .width('100%')
+        .padding({ left: Space.page, right: Space.page, bottom: Space.xxl })
       }
+      .layoutWeight(1)
       .width('100%')
-      .padding({ left: Space.page, right: Space.page, bottom: Space.xxl })
+      .scrollBar(BarState.Off)
+      .align(Alignment.Top)
+      .edgeEffect(EdgeEffect.Spring)
     }
     .width('100%')
     .height('100%')
-    .scrollBar(BarState.Off)
-    .align(Alignment.Top)
     .backgroundColor(Palette.page)
-    .edgeEffect(EdgeEffect.Spring)
   }
 
   // "关于"里的一行使用说明

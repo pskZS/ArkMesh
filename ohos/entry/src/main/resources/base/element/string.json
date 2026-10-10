@@ -34,7 +34,7 @@
     },
     {
       "name": "settings_language_desc",
-      "value": "选择界面语言。切换需要重启应用才会生效(系统只在启动时按语言加载资源)。"
+      "value": "选择界面语言, 切换后立即生效。"
     },
     {
       "name": "language_system",
@@ -50,11 +50,7 @@
     },
     {
       "name": "language_saved_toast",
-      "value": "已选择, 重启后生效"
-    },
-    {
-      "name": "language_restart_now",
-      "value": "立即重启"
+      "value": "语言已切换"
     }
   ]
 }

@@ -46,15 +46,11 @@
     },
     {
       "name": "settings_language_desc",
-      "value": "Pick the interface language. A restart is required — the system only loads resources by language at launch."
+      "value": "Pick the interface language. Applies immediately."
     },
     {
       "name": "language_saved_toast",
-      "value": "Saved. Applies after restart."
-    },
-    {
-      "name": "language_restart_now",
-      "value": "Restart now"
+      "value": "Language changed"
     }
   ]
 }
