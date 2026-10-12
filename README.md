@@ -14,7 +14,7 @@ ArkMesh 是一款专为 HarmonyOS NEXT 设计的开源 VPN 客户端，连接您
 
 它复用 Tailscale 开源客户端库（`tailscale.com`）提供的协议实现——WireGuard 数据面 + Noise 控制面（TS2021），因此能与 Headscale 及其他兼容该协议的控制服务器互操作。ArkMesh 本身是独立项目，与 Tailscale Inc. 无隶属、赞助或背书关系（详见[商标声明](#商标与免责)）。
 
-> 当前版本注册设备需要服务端下发的**预认证密钥**；浏览器交互式登录（无需预认证密钥，且可接入他人运营的网络）在开发路线上，尚未可用。
+> 注册设备可以用服务端下发的**预授权密钥**，也可以把密钥留空、改在**浏览器里完成登录**（需服务端允许该注册方式）。界面支持简体中文与 English，可跟随系统或在设置里手动切换。
 
 ### 功能特性
 
@@ -23,7 +23,11 @@ ArkMesh 是一款专为 HarmonyOS NEXT 设计的开源 VPN 客户端，连接您
 - **Noise 控制面（TS2021）** — 与 Headscale 之间的注册与密钥协商，要求服务端支持 capver ≥ 113
 - **STUN / NAT 穿透** — 自动探测公网端点，优先建立 P2P 直连
 - **节点管理** — 实时查看网络中所有设备的在线状态与连接信息
-- **预认证密钥** — 用 Auth Key 快速注册新设备，无需服务端人工确认
+- **两种注册方式** — 预授权密钥快速注册；留空密钥则交给浏览器登录
+- **节点身份按网络隔离** — 换一个控制面就是一台新设备，不会复用上次登录留下的身份；也可以随时"忘记本机身份"
+- **中英界面** — 跟随系统，或手动切换且立即生效
+- **失败会说明原因** — 给出可照做的下一步，并附可复制的诊断细节与事件流水
+- **断线自愈** — 后台进程被系统回收时自动重连（最多 3 次）并说明发生了什么
 - **Exit Node** — 支持将流量经指定节点路由出站
 - **后台保活** — VPN 连接持久化，切换应用不断线
 - **多设备适配** — 支持手机、平板、2in1 设备
@@ -127,7 +131,7 @@ bash build.sh
 
 1. **版本** 0.24.0+（需要支持 capver ≥ 113）
 2. **可公网访问**，建议配置 HTTPS 证书
-3. **生成预认证密钥**：
+3. **（可选）生成预授权密钥**：把密钥留空则改走浏览器交互式登录，需要服务端允许该注册方式。
 
 ```bash
 headscale preauthkeys create --reusable --expiration 90d
@@ -135,7 +139,8 @@ headscale preauthkeys create --reusable --expiration 90d
 
 ### 已知限制
 
-- **注册方式**：当前只支持服务端下发的**预认证密钥**。浏览器交互式登录尚未实现，因此在没有预认证密钥的网络上无法注册设备。
+- **注册方式**：预授权密钥与浏览器交互式登录都已接入。后者能否走完取决于服务端是否允许交互式注册（较新的 Headscale 才支持），接入他人运营的网络仍需要更多真机验证。
+- **交互式登录的等待窗口**：留空密钥时注册最长等 5 分钟，期间可以随时取消。
 - **数据是否经过第三方，取决于你接入的网络**：连接你自己部署的 Headscale 时，控制面与配置都不出你的服务器；但 DERP 中继清单由服务端配置决定——若你的服务端引用了第三方运营的中继，或你接入了他人运营的网络，相应的第三方就会看到连接建立信息（详见[隐私政策](docs/privacy-policy.html)）。
 - **DERP 中继**：客户端已内置，走不走、走哪个中继完全由服务端 map 决定；中继只转发 WireGuard 密文包，看不到内容。
 - **分流模式的 DNS**：OHOS 不给第三方 App 提供 split-DNS。全隧道（含出口节点）模式下 mesh 域名解析与访问在真机已验证可用；分流模式下其他 App 的域名解析不进隧道，访问 mesh 内部名会失败——请用全隧道模式，或改用 IP 直连。
@@ -194,7 +199,7 @@ ArkMesh is an open-source Mesh VPN client for **HarmonyOS NEXT** that connects t
 
 It reuses the protocol implementation from the open-source `tailscale.com` client library — WireGuard data plane plus the Noise (TS2021) control plane — so it interoperates with Headscale and other servers speaking that protocol. ArkMesh is an independent project and is not sponsored by or endorsed by Tailscale Inc. (see [Trademarks](#trademarks)).
 
-Device registration currently requires a pre-auth key issued by your server; browser-based interactive login is on the roadmap and not available yet.
+Devices register with a pre-auth key or, leaving the key empty, by signing in through your browser (when the server allows that). The interface follows the system language and can also be switched manually between Simplified Chinese and English.
 
 ### Key Features
 
@@ -207,10 +212,16 @@ Device registration currently requires a pre-auth key issued by your server; bro
 - Exit Node routing
 - Background VPN persistence across app switches
 - Zero telemetry — no analytics, advertising or crash-reporting SDK; logs stay on the device
+- Two ways to register — pre-auth key, or browser sign-in
+- Node identity is isolated per control server, with a "forget this device" escape hatch
+- Chinese / English interface, applied immediately
+- Failures name the cause and carry a copyable diagnostic trail
+- Auto-reconnect (up to 3 attempts) when the system reclaims the background process
 
 ### Known limitations
 
-- **Registration**: pre-auth keys only until interactive login ships, so networks without one cannot enrol a device.
+- **Registration**: both pre-auth keys and browser sign-in are wired up. Whether interactive login completes depends on the server allowing it (newer Headscale builds only), and joining a network run by someone else still needs more device testing.
+- **Login window**: with an empty key, registration waits up to 5 minutes and can be cancelled at any point.
 - **Whether traffic crosses a third party depends on the network you join**: with your own Headscale nothing leaves your server, but the DERP relay list comes from your server's map, and relaying through someone else's relay (or joining a network operated by someone else) exposes connection metadata to them. See [privacy policy](docs/privacy-policy.html).
 - **Split tunnelling DNS**: OHOS gives third-party apps no split-DNS. In full-tunnel mode (including exit nodes) mesh names resolve and are reachable — verified on a physical device. In split mode other apps' lookups never enter the tunnel, so mesh hostnames fail; use full tunnel or connect by IP.
 - **ABI**: arm64-v8a only; x86 devices and emulator images are out of scope.
