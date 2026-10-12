@@ -15,7 +15,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { Card, SectionHead, ActionButton, KeyValueRow, StatusDot, ButtonVariant } from '../common/Components'
 import { Palette, Type, Space, Radius, Size, Icon, Tone, toneIcon } from '../common/Theme'
 import { copyText } from '../common/Clipboard'
-import { requestDiagnostics } from '../common/UiBus'
+import { requestDiagnostics, requestConnection } from '../common/UiBus'
 
 const START_GRACE_MS = 60000
 
@@ -661,6 +661,7 @@ export struct HomeView {
               variant: ButtonVariant.Primary,
               symbol: Icon.tabSettings,
               action: (): void => {
+                requestConnection()
                 this.activeTab = 2
               }
             })

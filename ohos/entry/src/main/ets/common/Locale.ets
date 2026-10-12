@@ -53,7 +53,8 @@ export class LocaleManager {
 
   private static write(pref: string): void {
     try {
-      i18n.System.setAppPreferredLanguage(pref)
+      const target: string = pref === LANG_SYSTEM ? i18n.System.getSystemLanguage() : pref
+      i18n.System.setAppPreferredLanguage(target)
     } catch (err) {
       const e = err as BusinessError
       console.error(`[Locale] setAppPreferredLanguage(${pref}) 失败: ${e.code} ${e.message}`)

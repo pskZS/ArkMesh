@@ -53,6 +53,8 @@ export struct SettingsView {
   @State dnsProbePending: boolean = false
 
   @StorageProp('arkmeshDiagFocus') @Watch('onDiagFocus') diagFocus: number = 0
+  // 概览页点"去设置"时, 直接落在连接配置页而不是设置首页。
+  @StorageProp('arkmeshConnFocus') @Watch('onConnFocus') connFocus: number = 0
 
   private savedServerUrl: string = ''
   private savedAuthKey: string = ''
@@ -66,6 +68,9 @@ export struct SettingsView {
     this.langPref = LocaleManager.saved()
     if (this.diagFocus > 0) {
       this.pathStack.pushPath({ name: 'diagnostics' })
+    }
+    if (this.connFocus > 0) {
+      this.pathStack.pushPath({ name: 'connection' })
     }
     try {
       const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT)
@@ -89,6 +94,10 @@ export struct SettingsView {
 
   onDiagFocus() {
     this.pathStack.pushPath({ name: 'diagnostics' })
+  }
+
+  onConnFocus() {
+    this.pathStack.pushPath({ name: 'connection' })
   }
 
   private statusStore(): TunnelStatusStore | null {
