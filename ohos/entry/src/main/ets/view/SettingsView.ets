@@ -493,8 +493,11 @@ export struct SettingsView {
         return
       }
       // 用已保存的地址定位身份目录, 而不是输入框里正在编辑的值。
-      TunnelControl.eraseIdentity(ctx.filesDir, storageUtils.getString('serverUrl', ''))
-      this.toast($r('app.string.set_identity_forgotten'))
+      if (TunnelControl.eraseIdentity(ctx.filesDir, storageUtils.getString('serverUrl', ''))) {
+        this.toast($r('app.string.set_identity_forgotten'))
+      } else {
+        this.toast($r('app.string.set_identity_failed'))
+      }
     } catch (err) {
       const e = err as BusinessError
       console.error('[Settings] 忘记本机身份失败: ' + e.message)

@@ -129,24 +129,31 @@ export class TunnelControl {
     return target
   }
 
-  static eraseIdentity(filesDir: string, serverUrl: string): void {
-    TunnelControl.removeTree(TunnelControl.identityDir(filesDir, serverUrl))
+  static eraseIdentity(filesDir: string, serverUrl: string): boolean {
+    return TunnelControl.removeTree(TunnelControl.identityDir(filesDir, serverUrl))
   }
 
-  private static removeTree(path: string): void {
-    if (!fileIo.accessSync(path)) {
-      return
-    }
-    for (const name of fileIo.listFileSync(path)) {
-      const child = `${path}/${name}`
-      const stat = fileIo.lstatSync(child)
-      if (stat.isDirectory()) {
-        TunnelControl.removeTree(child)
-      } else {
-        fileIo.unlinkSync(child)
+  private static removeTree(path: string): boolean {
+    try {
+      if (!fileIo.accessSync(path)) {
+        return true
       }
+      for (const name of fileIo.listFileSync(path)) {
+        const child = `${path}/${name}`
+        if (fileIo.lstatSync(child).isDirectory()) {
+          if (!TunnelControl.removeTree(child)) {
+            return false
+          }
+        } else {
+          fileIo.unlinkSync(child)
+        }
+      }
+      fileIo.rmdirSync(path)
+      return true
+    } catch (err) {
+      console.warn(`[TunnelControl] 删除身份目录失败: ${path} ` + JSON.stringify(err))
+      return false
     }
-    fileIo.rmdirSync(path)
   }
 
   private static urlTag(url: string): string {

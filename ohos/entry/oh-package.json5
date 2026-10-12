@@ -5,5 +5,7 @@
   "main": "",
   "author": "",
   "license": "MIT",
-  "dependencies": {}
+  "dependencies": {
+    "libArkMesh.so": "file:./src/main/cpp/types/libArkMesh"
+  }
 }

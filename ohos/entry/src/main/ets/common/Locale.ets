@@ -19,7 +19,19 @@ export function textOf(context: common.BaseContext | undefined, value: ResourceS
     return ''
   }
   try {
-    return (context as common.Context).resourceManager.getStringSync(value as Resource)
+    const rm = (context as common.Context).resourceManager
+    const res = value as Resource
+    const params: Array<string | number> | undefined = res.params
+    if (params === undefined || params.length === 0) {
+      return rm.getStringSync(res.id)
+    }
+    if (params.length === 1) {
+      return rm.getStringSync(res.id, params[0])
+    }
+    if (params.length === 2) {
+      return rm.getStringSync(res.id, params[0], params[1])
+    }
+    return rm.getStringSync(res.id, params[0], params[1], params[2])
   } catch (err) {
     const e = err as BusinessError
     console.warn(`[Locale] 解析资源失败: ${e.code} ${e.message}`)
