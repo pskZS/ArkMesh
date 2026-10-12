@@ -190,7 +190,7 @@
     },
     {
       "name": "about_intro",
-      "value": "ArkMesh 是面向 HarmonyOS 的私有组网客户端。它通过 WireGuard 加密隧道与 Noise 控制面协议, 把本机接入你自建的 Headscale 网络, 实现设备间点对点互通、MagicDNS 内网解析与出口节点切换。"
+      "value": "ArkMesh 是面向 HarmonyOS 的开源私有组网客户端。它通过 WireGuard 加密隧道与 Noise 控制面协议, 把本机接入你自建的 Headscale(或其他兼容该协议)的网络, 实现设备间点对点互通、MagicDNS 内网解析与出口节点切换。设备注册支持预授权密钥, 也支持在浏览器里完成登录(需服务端允许)。界面支持简体中文与 English。"
     },
     {
       "name": "about_quickstart",
@@ -198,7 +198,7 @@
     },
     {
       "name": "about_step1",
-      "value": "在\"控制面地址\"和\"预授权密钥\"里填好你的自建网络"
+      "value": "在\"连接配置\"里填写控制面地址; 预授权密钥选填, 留空则走浏览器登录"
     },
     {
       "name": "about_step2",
@@ -510,7 +510,7 @@
     },
     {
       "name": "home_no_server_desc",
-      "value": "填写自建控制面的地址即可连接; 预授权密钥是选填的。"
+      "value": "在\"设置 → 连接配置\"里填写控制面地址即可连接; 预授权密钥是选填的。"
     },
     {
       "name": "home_go_settings",
@@ -843,6 +843,30 @@
     {
       "name": "home_login_copy_fallback",
       "value": "没能拉起浏览器, 登录链接已复制到剪贴板"
+    },
+    {
+      "name": "set_identity_forget",
+      "value": "本机身份"
+    },
+    {
+      "name": "set_identity_forget_desc",
+      "value": "节点密钥按控制面分开保存, 换一个网络不会复用上一次的身份。忘记之后下次连接是一台全新设备, 需要重新注册; 服务端上旧的节点记录仍要你自己删除。"
+    },
+    {
+      "name": "set_identity_forget_btn",
+      "value": "忘记本机身份"
+    },
+    {
+      "name": "set_identity_busy",
+      "value": "请先在概览页断开连接, 再忘记本机身份"
+    },
+    {
+      "name": "set_identity_forgotten",
+      "value": "本机身份已清除, 下次连接会重新注册"
+    },
+    {
+      "name": "set_identity_failed",
+      "value": "清除本机身份失败, 请稍后再试"
     }
   ]
 }

@@ -134,7 +134,7 @@
     },
     {
       "name": "set_dns_test_desc",
-      "value": "After connecting, tests whether mesh hostnames resolve. Leave empty to test your own name and one online peer — the same path a browser would take."
+      "value": "After connecting, tests whether mesh hostnames resolve. Leave the name empty to test your own name and one online peer — the same path a browser would take."
     },
     {
       "name": "set_dns_needs_tunnel",
@@ -190,7 +190,7 @@
     },
     {
       "name": "about_intro",
-      "value": "ArkMesh is a private-network client for HarmonyOS. It joins your self-hosted Headscale network over a WireGuard tunnel and a Noise control plane, giving you peer-to-peer connectivity, MagicDNS resolution and exit-node routing."
+      "value": "ArkMesh is an open-source private-network client for HarmonyOS. It joins your self-hosted Headscale (or any server speaking that protocol) over a WireGuard tunnel and a Noise control plane, giving you peer-to-peer connectivity, MagicDNS resolution and exit-node routing. Devices can register with a pre-auth key or by signing in through your browser (when the server allows it). The interface is available in Simplified Chinese and English."
     },
     {
       "name": "about_quickstart",
@@ -198,7 +198,7 @@
     },
     {
       "name": "about_step1",
-      "value": "Fill in the control server address and the pre-auth key"
+      "value": "Set the control server address under Connection; the pre-auth key is optional — leave it empty to sign in through your browser"
     },
     {
       "name": "about_step2",
@@ -510,7 +510,7 @@
     },
     {
       "name": "home_no_server_desc",
-      "value": "You only need the control server address; the pre-auth key is optional."
+      "value": "Add the control server address under Settings → Connection to connect; the pre-auth key is optional."
     },
     {
       "name": "home_go_settings",
@@ -843,6 +843,30 @@
     {
       "name": "home_login_copy_fallback",
       "value": "Could not open a browser — the sign-in link is on the clipboard"
+    },
+    {
+      "name": "set_identity_forget",
+      "value": "This device's identity"
+    },
+    {
+      "name": "set_identity_forget_desc",
+      "value": "Node keys are stored per control server, so joining another network never reuses an earlier session. After forgetting, the next connection is a brand-new device and must register again; the old node record stays on the server until you remove it there."
+    },
+    {
+      "name": "set_identity_forget_btn",
+      "value": "Forget this device"
+    },
+    {
+      "name": "set_identity_busy",
+      "value": "Disconnect from Overview before forgetting this device"
+    },
+    {
+      "name": "set_identity_forgotten",
+      "value": "Device identity cleared — the next connection will register anew"
+    },
+    {
+      "name": "set_identity_failed",
+      "value": "Could not clear the device identity — try again"
     }
   ]
 }

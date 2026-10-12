@@ -4,6 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { arkmeshNative } from '../core/ArkMeshNative'
 import { TunnelStatusStore, GoCoreStatus, GoPeer, GoPing } from '../core/TunnelStatusStore'
 import { powerManager } from '../core/PowerManager'
+import { TunnelControl } from '../core/TunnelControl'
 
 // Address class for VPN configuration (matches NetAddress shape)
 class Address {
@@ -161,7 +162,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
 
       let stateDir = ''
       try {
-        stateDir = this.context.filesDir + '/tsnet'
+        stateDir = TunnelControl.migrateLegacyIdentity(this.context.filesDir, serverUrl)
       } catch (err) {
         const e = err as BusinessError
         stateDir = '/data/storage/el2/base/files/tsnet'
@@ -222,12 +223,13 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
 
       let stateDir = ''
       try {
-        stateDir = this.context.filesDir + '/tsnet'
+        stateDir = TunnelControl.migrateLegacyIdentity(this.context.filesDir, serverUrl)
       } catch (err) {
         const e = err as BusinessError
         stateDir = '/data/storage/el2/base/files/tsnet'
         console.warn(`[GoTunnel] filesDir 不可用(${e.message}), 回退 ${stateDir}`)
       }
+      this.note('identity', `stateDir=${stateDir}`)
 
       const rc = arkmeshNative.coreControlUp(serverUrl, authKey, hostname, stateDir, exitNode)
       if (rc !== '') {

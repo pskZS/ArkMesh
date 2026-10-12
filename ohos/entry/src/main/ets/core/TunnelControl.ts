@@ -3,6 +3,7 @@
 import { vpnExtension } from '@kit.NetworkKit'
 import { Want } from '@kit.AbilityKit'
 import { deviceInfo } from '@kit.BasicServicesKit'
+import { fileIo } from '@kit.CoreFileKit'
 import { storageUtils } from './StorageUtils'
 
 const BUNDLE_NAME = 'com.arkmesh.client'
@@ -101,6 +102,59 @@ export class TunnelControl {
       }
     }
     return true
+  }
+
+  //
+  static identityDir(filesDir: string, serverUrl: string): string {
+    const root = filesDir + '/nodes'
+    const host = TunnelControl.extractHost(serverUrl)
+    if (host === '') {
+      return root
+    }
+    return `${root}/${host.replace(/[^a-zA-Z0-9.]/g, '_')}-${TunnelControl.urlTag(serverUrl)}`
+  }
+
+  static migrateLegacyIdentity(filesDir: string, serverUrl: string): string {
+    const target = TunnelControl.identityDir(filesDir, serverUrl)
+    try {
+      const legacy = filesDir + '/tsnet'
+      if (fileIo.accessSync(legacy) && !fileIo.accessSync(target)) {
+        fileIo.mkdirSync(filesDir + '/nodes', true)
+        fileIo.renameSync(legacy, target)
+        console.info(`[TunnelControl] 已迁移旧身份目录 -> ${target}`)
+      }
+    } catch (err) {
+      console.warn('[TunnelControl] 迁移旧身份目录失败(继续用新目录): ' + JSON.stringify(err))
+    }
+    return target
+  }
+
+  static eraseIdentity(filesDir: string, serverUrl: string): void {
+    TunnelControl.removeTree(TunnelControl.identityDir(filesDir, serverUrl))
+  }
+
+  private static removeTree(path: string): void {
+    if (!fileIo.accessSync(path)) {
+      return
+    }
+    for (const name of fileIo.listFileSync(path)) {
+      const child = `${path}/${name}`
+      const stat = fileIo.lstatSync(child)
+      if (stat.isDirectory()) {
+        TunnelControl.removeTree(child)
+      } else {
+        fileIo.unlinkSync(child)
+      }
+    }
+    fileIo.rmdirSync(path)
+  }
+
+  private static urlTag(url: string): string {
+    let h = 5381
+    for (let i = 0; i < url.length; i++) {
+      h = ((h << 5) + h + url.charCodeAt(i)) | 0
+    }
+    return Math.abs(h).toString(36)
   }
 
   //

@@ -476,6 +476,35 @@ export struct SettingsView {
     this.toast($r('app.string.language_saved_toast'))
   }
 
+  private forgetIdentity(): void {
+    const store = this.statusStore()
+    let state: string = ''
+    if (store !== null) {
+      const snap: TunnelSnapshot | null = store.read()
+      if (snap !== null) {
+        state = snap.core.state
+      }
+    }
+    if (state === 'up' || state === 'starting' || state === 'registered' || state === 'reattaching') {
+      this.toast($r('app.string.set_identity_busy'))
+      return
+    }
+    try {
+      const ctx = this.getUIContext().getHostContext()
+      if (ctx === undefined) {
+        this.toast($r('app.string.set_identity_failed'))
+        return
+      }
+      // 用已保存的地址定位身份目录, 而不是输入框里正在编辑的值。
+      TunnelControl.eraseIdentity(ctx.filesDir, storageUtils.getString('serverUrl', ''))
+      this.toast($r('app.string.set_identity_forgotten'))
+    } catch (err) {
+      const e = err as BusinessError
+      console.error('[Settings] 忘记本机身份失败: ' + e.message)
+      this.toast($r('app.string.set_identity_failed'))
+    }
+  }
+
   private toast(msg: ResourceStr): void {
     try {
       this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 })
@@ -666,6 +695,19 @@ export struct SettingsView {
         })
       }
       this.saveButton()
+
+      Card() {
+        SectionHead({
+          title: $r('app.string.set_identity_forget'),
+          desc: $r('app.string.set_identity_forget_desc')
+        })
+        ActionButton({
+          label: $r('app.string.set_identity_forget_btn'),
+          variant: ButtonVariant.Danger,
+          symbol: Icon.trash,
+          action: (): void => this.forgetIdentity()
+        })
+      }
     }
     .width('100%')
   }
