@@ -82,7 +82,7 @@
     },
     {
       "name": "set_authkey_hint",
-      "value": "Created in the Headscale console, used once at registration."
+      "value": "Optional. Created in the Headscale console and used once at registration; leave it empty to sign in through the browser instead (the server must allow it)."
     },
     {
       "name": "set_connection_desc",
@@ -234,7 +234,7 @@
     },
     {
       "name": "home_configure_hint",
-      "value": "Add the control server address and pre-auth key under Settings first"
+      "value": "Add the control server address under Settings first"
     },
     {
       "name": "home_connecting",
@@ -510,7 +510,7 @@
     },
     {
       "name": "home_no_server_desc",
-      "value": "Add your control server address and pre-auth key before connecting."
+      "value": "You only need the control server address; the pre-auth key is optional."
     },
     {
       "name": "home_go_settings",
@@ -823,6 +823,26 @@
     {
       "name": "clear_done_toast",
       "value": "Data erased"
+    },
+    {
+      "name": "home_login_waiting",
+      "value": "Waiting for browser sign-in"
+    },
+    {
+      "name": "home_login_waiting_desc",
+      "value": "The connection continues by itself once you sign in — you can leave this page."
+    },
+    {
+      "name": "home_login_card_desc",
+      "value": "This hands off to your system browser and keeps connecting once you sign in. If no browser opens, use the button below to copy the link and paste it anywhere."
+    },
+    {
+      "name": "home_open_in_browser",
+      "value": "Open in browser"
+    },
+    {
+      "name": "home_login_copy_fallback",
+      "value": "Could not open a browser — the sign-in link is on the clipboard"
     }
   ]
 }

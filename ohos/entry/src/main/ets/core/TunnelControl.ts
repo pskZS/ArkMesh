@@ -108,8 +108,9 @@ export class TunnelControl {
   static async start(): Promise<void> {
     const serverUrl = storageUtils.getString('serverUrl', '')
     const authKey = storageUtils.getString('authKey', '')
-    if (serverUrl === '' || authKey === '') {
-      throw new TunnelStartError('请先在设置里填写控制面地址和预授权密钥')
+    // 只有控制面地址是必需的: 预授权密钥留空时走浏览器交互式登录(服务端需开启该能力)。
+    if (serverUrl === '') {
+      throw new TunnelStartError('请先在设置里填写控制面地址')
     }
     const host = TunnelControl.extractHost(serverUrl)
     if (!TunnelControl.isPlausibleHost(host)) {

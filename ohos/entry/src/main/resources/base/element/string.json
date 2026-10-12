@@ -82,7 +82,7 @@
     },
     {
       "name": "set_authkey_hint",
-      "value": "在 Headscale 控制台生成, 注册时用一次。"
+      "value": "选填。在 Headscale 控制台生成, 注册时用一次; 留空则改走浏览器登录(需服务端支持)。"
     },
     {
       "name": "set_connection_desc",
@@ -234,7 +234,7 @@
     },
     {
       "name": "home_configure_hint",
-      "value": "请先在\"设置\"里填写控制面地址和预授权密钥"
+      "value": "请先在\"设置\"里填写控制面地址"
     },
     {
       "name": "home_connecting",
@@ -510,7 +510,7 @@
     },
     {
       "name": "home_no_server_desc",
-      "value": "填写自建控制面的地址和预授权密钥之后才能连接。"
+      "value": "填写自建控制面的地址即可连接; 预授权密钥是选填的。"
     },
     {
       "name": "home_go_settings",
@@ -823,6 +823,26 @@
     {
       "name": "clear_done_toast",
       "value": "数据已清除"
+    },
+    {
+      "name": "home_login_waiting",
+      "value": "正在等待浏览器登录"
+    },
+    {
+      "name": "home_login_waiting_desc",
+      "value": "在浏览器里完成登录后会自动接着连, 这页不用一直看着。"
+    },
+    {
+      "name": "home_login_card_desc",
+      "value": "点一下会交给系统浏览器; 登录完成就自动接着往下连。若浏览器没被拉起, 用下面的按钮把链接复制到其他浏览器里打开。"
+    },
+    {
+      "name": "home_open_in_browser",
+      "value": "在浏览器中打开"
+    },
+    {
+      "name": "home_login_copy_fallback",
+      "value": "没能拉起浏览器, 登录链接已复制到剪贴板"
     }
   ]
 }

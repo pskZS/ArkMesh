@@ -12,6 +12,7 @@ import {
 import { TunnelControl } from '../core/TunnelControl'
 import { textOf, tr } from '../common/Locale'
 import { BusinessError } from '@kit.BasicServicesKit'
+import { common } from '@kit.AbilityKit'
 import { Card, SectionHead, ActionButton, KeyValueRow, StatusDot, ButtonVariant } from '../common/Components'
 import { Palette, Type, Space, Radius, Size, Icon, Tone, toneIcon } from '../common/Theme'
 import { copyText } from '../common/Clipboard'
@@ -63,8 +64,9 @@ export struct HomeView {
     this.exitNodeName = TunnelControl.exitNodeName()
   }
 
+  // 只有控制面地址是必需的; 预授权密钥留空时走浏览器交互式登录。
   private configured(): boolean {
-    return this.serverUrl !== '' && this.authKey !== ''
+    return this.serverUrl !== ''
   }
 
   connect() {
@@ -275,6 +277,13 @@ export struct HomeView {
     }
     if (core.state === 'starting') {
       const backend: string = core.backendState !== undefined ? core.backendState : ''
+      if (backend === 'NeedsLogin') {
+        this.loginUrl = core.authUrl !== undefined ? core.authUrl : ''
+        this.statusMessage = $r('app.string.home_login_waiting')
+        this.statusDetail = $r('app.string.home_login_waiting_desc')
+        return
+      }
+      this.loginUrl = ''
       this.statusMessage = $r('app.string.home_registering')
       if (hasElapsed && backend !== '') {
         this.statusDetail = $r('app.string.home_registering_backend', backend, elapsedSec)
@@ -451,6 +460,36 @@ export struct HomeView {
       : ButtonVariant.Neutral
   }
 
+  private openLoginUrl(): void {
+    if (this.loginUrl === '') {
+      return
+    }
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
+      ctx.openLink(this.loginUrl)
+        .catch((err: Error) => {
+          console.warn('[HomeView] openLink 未成功, 退回复制: ' + err.message)
+          this.copyLoginUrl(true)
+        })
+    } catch (err) {
+      const e = err as BusinessError
+      console.warn('[HomeView] openLink 抛异常, 退回复制: ' + e.message)
+      this.copyLoginUrl(true)
+    }
+  }
+
+  private copyLoginUrl(fallback: boolean): void {
+    copyText(this.loginUrl)
+      .then(() => {
+        if (fallback) {
+          this.toast($r('app.string.home_login_copy_fallback'))
+        } else {
+          this.toast($r('app.string.home_copied', tr($r('app.string.home_login_link_label'))))
+        }
+      })
+      .catch((e: Error) => this.toast($r('app.string.home_copy_failed', e.message)))
+  }
+
   private copy(value: string, what: ResourceStr): void {
     if (value === '') {
       return
@@ -532,6 +571,37 @@ export struct HomeView {
           .width('100%')
         }
 
+        // ==== 等待浏览器登录 ====
+        if (this.loginUrl !== '') {
+          Card() {
+            Column({ space: Space.md }) {
+              SectionHead({
+                title: $r('app.string.home_login_title'),
+                desc: $r('app.string.home_login_card_desc')
+              })
+              ActionButton({
+                label: $r('app.string.home_open_in_browser'),
+                variant: ButtonVariant.Primary,
+                symbol: Icon.server,
+                action: (): void => this.openLoginUrl()
+              })
+              ActionButton({
+                label: $r('app.string.home_copy_login_link'),
+                variant: ButtonVariant.Neutral,
+                symbol: Icon.copy,
+                action: (): void => this.copyLoginUrl(false)
+              })
+              Text(this.loginUrl)
+                .fontSize(Type.micro)
+                .fontColor(Palette.textTertiary)
+                .lineHeight(Type.microLine)
+                .width('100%')
+                .copyOption(CopyOptions.LocalDevice)
+            }
+            .width('100%')
+          }
+        }
+
         if (this.status === ArkMeshStatus.ERROR) {
           Card() {
             Row({ space: Space.sm }) {
@@ -555,15 +625,6 @@ export struct HomeView {
             }
             .width('100%')
             .alignItems(VerticalAlign.Top)
-
-            if (this.loginUrl !== '') {
-              ActionButton({
-                label: $r('app.string.home_copy_login_link'),
-                variant: ButtonVariant.Primary,
-                symbol: Icon.copy,
-                action: (): void => this.copy(this.loginUrl, $r('app.string.home_login_link_label'))
-              })
-            }
 
             ActionButton({
               label: $r('app.string.home_view_diag'),

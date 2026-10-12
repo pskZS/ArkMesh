@@ -186,7 +186,11 @@ func controlUp(controlURL, authKey, hostname, stateDir, exitNode string) error {
 }
 
 func bringUp(srv *tsnet.Server, exitNode string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	timeout := 90 * time.Second
+	if srv.AuthKey == "" {
+		timeout = 5 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	st, err := srv.Up(ctx)

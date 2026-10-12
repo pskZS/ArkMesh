@@ -77,6 +77,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
   // 心跳必须与快照分开: 见 TunnelStatusStore 里 TunnelHeart 的注释。
   private heartTimer: number = -1
   private lastCoreState: string = 'boot'
+  private sawNeedsLogin: boolean = false
 
   private lastDnsProbe: string = ''
   private lastDnsProbeSeq: number = 0
@@ -206,15 +207,16 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
   private async runGoTunnel(want: Want): Promise<void> {
     try {
       this.initStatusStore()
+      this.sawNeedsLogin = false
 
       const p = want.parameters
       const serverUrl: string = (p && typeof p['serverUrl'] === 'string') ? p['serverUrl'] as string : ''
       const authKey: string = (p && typeof p['authKey'] === 'string') ? p['authKey'] as string : ''
       const hostname: string = (p && typeof p['hostname'] === 'string') ? p['hostname'] as string : 'arkmesh-harmony'
       const exitNode: string = (p && typeof p['exitNode'] === 'string') ? p['exitNode'] as string : ''
-      if (serverUrl === '' || authKey === '') {
-        console.error('[GoTunnel] FAIL 缺少 serverUrl/authKey')
-        this.publishFailure('缺少控制面地址或预授权密钥')
+      if (serverUrl === '') {
+        console.error('[GoTunnel] FAIL 缺少 serverUrl')
+        this.publishFailure('缺少控制面地址', 'no_server', null)
         return
       }
 
@@ -234,7 +236,8 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
         return
       }
       console.info(`[GoTunnel] 第1步 无 TUN 注册已启动 exitNode=${exitNode !== '' ? exitNode : '(无)'}`)
-      const st1 = await this.pollGoCore('注册', 105000, false)
+      const firstWait: number = authKey === '' ? 360000 : 105000
+      const st1 = await this.pollGoCore('注册', firstWait, false)
       if (st1 === null) {
         return
       }
@@ -336,10 +339,10 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
         this.publishFailure(ArkMeshVpnAbility.hintForKind(kind, rawErr), kind, st)
         return null
       }
-      if (st.backendState === 'NeedsLogin') {
-        console.warn('[GoTunnel] FAIL 控制面要求交互式登录(NeedsLogin)')
-        this.publishFailure(ArkMeshVpnAbility.hintForKind('needs_login', ''), 'needs_login', st)
-        return null
+      if (st.backendState === 'NeedsLogin' && !this.sawNeedsLogin) {
+        this.sawNeedsLogin = true
+        const url: string = st.authUrl !== undefined ? st.authUrl : '(未拿到 authUrl)'
+        this.note('login', `等待浏览器登录 ${url}`)
       }
       const went: number = st.elapsedMs !== undefined ? Math.round(st.elapsedMs / 1000) : 0
       const backend: string = st.backendState !== undefined ? st.backendState : '?'
@@ -365,7 +368,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
   private static hintForKind(kind: string, raw: string): string {
     switch (kind) {
       case 'needs_login':
-        return '这台服务器要求先在浏览器里完成登录, 本应用还未接入该流程; 请在服务端改用预认证密钥注册'
+        return '这台服务器要求先在浏览器里完成登录, 登录没有在时限内完成; 也可以改用预授权密钥注册'
       case 'auth_rejected':
         return '预授权密钥被服务器拒绝(无效、已过期或已用尽), 请在服务端重新生成一把'
       case 'dns':
