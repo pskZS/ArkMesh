@@ -86,7 +86,7 @@ const EVENTS_FILE = 'arkmesh_events.log'
 
 export const HEART_STALE_MS = 8000
 
-// 事件流水的行数上限。只在状态跃迁、保活结果、进程生死时写, 一次连接几十行。
+// 事件流水的行数上限: 只在状态跃迁、失败、保活结果、进程生死时写。
 const EVENT_KEEP_LINES = 200
 
 export class TunnelStatusStore {

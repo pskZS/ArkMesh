@@ -74,8 +74,6 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
   private goStatsTimer: number = -1
   private statusTimer: number = -1
   private statusStore: TunnelStatusStore | null = null
-  // 独立于状态快照的心跳定时器, 以及最近一次已知的核心状态。
-  // 心跳必须与快照分开: 见 TunnelStatusStore 里 TunnelHeart 的注释。
   private heartTimer: number = -1
   private lastCoreState: string = 'boot'
   private sawNeedsLogin: boolean = false
@@ -204,7 +202,6 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
   }
 
   //
-  //   a) VPN 接口地址必须等于 headscale 分配给我们的 Tailscale IP —— 否则隧道里
   private async runGoTunnel(want: Want): Promise<void> {
     try {
       this.initStatusStore()
@@ -330,7 +327,6 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       if (st.state === 'up') {
         return st
       }
-      // 第 1 步只要"注册完成"(控制面通了, 拿到了 IP, 但 TUN 还没挂) —— Go 这时报
       if (st.state === 'registered' && !requireTun) {
         return st
       }
@@ -489,7 +485,6 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     try {
       st = JSON.parse(arkmeshNative.coreControlStatus()) as GoCoreStatus
     } catch (err) {
-      // 快照写不出来的两种原因之一(Go 返回了不可解析的内容)。只记一次, 否则每 2s
       if (this.lastCoreState !== 'unreadable') {
         const e = err as BusinessError
         this.note('unreadable', `coreControlStatus 返回不可解析内容: ${e.message}`)
@@ -541,7 +536,6 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
   }
 
   //
-  // from 是失败当时从 Go 拿到的最后一轮状态: 把它的 logs/health/耗时/后端状态原样带进
   private publishFailure(msg: string, kind: string = 'unknown', from: GoCoreStatus | null = null): void {
     this.stopStatusWriter()
     const store = this.statusStore
@@ -645,7 +639,6 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     }
 
     //
-    // (ipnlocal 的 setDNSConfig), 我们的 headscale 没开 override_local_dns,
     const dns: string[] = magicDns ? ['100.100.100.100', '223.5.5.5'] : []
 
     if (magicDns) {

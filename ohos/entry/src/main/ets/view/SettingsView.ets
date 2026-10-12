@@ -21,9 +21,10 @@ import {
 import { Palette, Type, Space, Radius, Size, Icon, Tone } from '../common/Theme'
 import { copyText } from '../common/Clipboard'
 
-// 设置页: 配置 + 高级诊断 + 关于。
 //
 //
+const VERSION_FALLBACK = '0.9.3'
+
 @Component
 export struct SettingsView {
   @State serverUrl: string = ''
@@ -38,8 +39,6 @@ export struct SettingsView {
   @State controlResult: string = ''
   @State diagStage: string = ''
   @State diagBusy: boolean = false
-  // 文案与过期标记都放 @State: build 里只读字段, 不调方法(ArkUI 对方法内部的
-  // 状态读取不一定记依赖, 见 ArkUI 响应式陷阱)。
   @State diagAtMs: number = 0
   @State diagRunText: string = ''
   @State diagIsStale: boolean = false
@@ -119,7 +118,6 @@ export struct SettingsView {
   }
 
   private loadLatestProbe(): void {
-    // 用户刚清除过结果, 就不要把上次自动探针的结果再捞回来。
     if (this.probeSuppressed) {
       return
     }
@@ -299,7 +297,6 @@ export struct SettingsView {
     this.ifResult = ''
     this.controlResult = ''
     this.dnsProbeResult = ''
-    // 连接时自动跑的那次探针结果存在扩展进程的快照里, 切回这一页会被重新捞出来。
     this.probeSuppressed = true
     this.diagAtMs = 0
     this.diagAgeSec = 0
@@ -543,6 +540,7 @@ export struct SettingsView {
   build() {
     Navigation(this.pathStack) {
       Column() {
+        // 标题固定在滚动区之外, 不随内容滚走。
         Text($r('app.string.tab_settings'))
           .fontSize(Type.title)
           .fontWeight(FontWeight.Bold)
@@ -577,7 +575,7 @@ export struct SettingsView {
               })
               KeyValueRow({
                 label: $r('app.string.set_about'),
-                value: this.versionName !== '' ? this.versionName : '0.9.0',
+                value: this.versionName !== '' ? this.versionName : VERSION_FALLBACK,
                 arrow: true,
                 onTap: (): void => {
                   this.pathStack.pushPath({ name: 'about' })
@@ -720,7 +718,6 @@ export struct SettingsView {
           title: $r('app.string.settings_language'),
           desc: $r('app.string.settings_language_desc')
         })
-        // 整行可选、行高与设置页其它行一致(KeyValueRow 的 touchTarget), 选中的画勾。
         this.langRow($r('app.string.language_system'), LANG_SYSTEM)
         Divider().color(Palette.divider).strokeWidth(0.5)
         this.langRow($r('app.string.language_zh'), LANG_ZH)
@@ -929,7 +926,7 @@ export struct SettingsView {
         Divider().color(Palette.divider).strokeWidth(0.5)
         KeyValueRow({
           label: $r('app.string.about_version'),
-          value: this.versionName !== '' ? this.versionName : '0.9.0',
+          value: this.versionName !== '' ? this.versionName : VERSION_FALLBACK,
           valueTone: Tone.Neutral
         })
         KeyValueRow({

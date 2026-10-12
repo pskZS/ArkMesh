@@ -166,7 +166,7 @@ export struct NodesView {
     }
   }
 
-  // 与扩展写快照同频(2s)读一次本地小文件, 让在线状态和延迟真的在动。
+  // 与扩展写快照同频(2s)读一次本地小文件; 页面不可见时由 stopPoll 停掉。
   private startPoll(): void {
     if (this.pollTimerId !== -1) {
       return

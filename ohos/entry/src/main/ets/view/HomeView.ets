@@ -224,7 +224,6 @@ export struct HomeView {
       this.dnsName = rawName.endsWith('.') ? rawName.substring(0, rawName.length - 1) : rawName
       this.onlineCount = core.peersOnline !== undefined ? core.peersOnline : 0
       this.peerTotal = core.peers !== undefined ? core.peers : 0
-      // 首页显示"隧道真正在用的出口", 不是设置里选的那个: 选完要重连才生效,
       const activeIP: string = core.exitNode !== undefined ? core.exitNode : ''
       if (activeIP === '') {
         this.exitNodeName = ''
@@ -241,7 +240,6 @@ export struct HomeView {
       }
       return
     }
-    // 控制面注册完了、IP 拿到了, 但设备流量还没接进隧道(建隧第 1 步与第 3 步之间)。
     if (core.state === 'registered') {
       this.status = ArkMeshStatus.CONNECTING
       this.statusMessage = $r('app.string.home_attaching')
@@ -304,7 +302,6 @@ export struct HomeView {
     this.statusDetail = $r('app.string.home_starting_desc')
   }
 
-  // 一键复制交回来的东西。
   private describeAttempt(core: GoCoreStatus): string {
     const lines: string[] = []
     const ms: number = core.elapsedMs !== undefined ? core.elapsedMs : 0
@@ -510,6 +507,7 @@ export struct HomeView {
 
   build() {
     Column() {
+      // 顶栏固定在滚动区之外, 不随内容滚走。
       Row({ space: Space.sm }) {
         Image($r('app.media.startIcon'))
           .width(Size.iconHero)

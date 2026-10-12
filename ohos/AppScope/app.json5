@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.arkmesh.client",
     "vendor": "ArkMesh",
-    "versionCode": 1000002,
-    "versionName": "0.9.2",
+    "versionCode": 1000003,
+    "versionName": "0.9.3",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }
