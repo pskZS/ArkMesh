@@ -14,12 +14,20 @@ import { backgroundTaskManager } from '@kit.BackgroundTasksKit'
 class PowerManagerImpl {
   private isBackgroundTaskRunning = false
   private runningLock: object | null = null
+  // 保活任务使用 VPN 扩展进程的 Context。
   private context: common.Context | null = null
 
+  /**
+   * 初始化：从 Ability/Extension 生命周期传入 context。
+   */
   init(context: common.Context): void {
     this.context = context
   }
 
+  /**
+   * 启动后台保活任务。
+   * 返回空串表示成功，否则为失败原因。
+   */
   async startBackgroundTask(): Promise<string> {
     if (this.isBackgroundTaskRunning) {
       return ''
@@ -92,6 +100,7 @@ class PowerManagerImpl {
   releaseRunningLock(): void {
     if (this.runningLock) {
       try {
+        // TODO: 接入 @ohos.power 释放运行锁。
         this.runningLock = null
         console.info('ArkMesh: 运行锁已释放')
       } catch (err) {
@@ -122,6 +131,7 @@ class PowerManagerImpl {
    * 检查当前是否为省电模式
    */
   isPowerSaveMode(): boolean {
+    // TODO: 接入系统省电状态。
     return false
   }
 }

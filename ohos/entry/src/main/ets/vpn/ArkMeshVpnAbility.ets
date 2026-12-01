@@ -2,9 +2,14 @@ import { VpnExtensionAbility, vpnExtension } from '@kit.NetworkKit'
 import { Want } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { arkmeshNative } from '../core/ArkMeshNative'
-import { TunnelStatusStore, GoCoreStatus, GoPeer, GoPing } from '../core/TunnelStatusStore'
+import {
+  TunnelStatusStore, TunnelProfile, GoCoreStatus, GoPeer, GoPing, emptyCoreStatus
+} from '../core/TunnelStatusStore'
 import { powerManager } from '../core/PowerManager'
 import { TunnelControl } from '../core/TunnelControl'
+import { formProvider } from '@kit.FormKit'
+import { statusCardBinding } from '../form/StatusCardData'
+import { bindLocaleContext, textOf } from '../common/Locale'
 
 // Address class for VPN configuration (matches NetAddress shape)
 class Address {
@@ -67,6 +72,9 @@ class TunnelConfig {
   }
 }
 
+const CONSENT_WAIT_MS = 60000
+const CONSENT_POLL_MS = 1000
+
 export default class ArkMeshVpnAbility extends VpnExtensionAbility {
   private isRunning: boolean = false
   private tunnelFd: number = -1
@@ -74,15 +82,21 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
   private goStatsTimer: number = -1
   private statusTimer: number = -1
   private statusStore: TunnelStatusStore | null = null
+  // 心跳定时器与最近一次已知状态。
   private heartTimer: number = -1
   private lastCoreState: string = 'boot'
   private sawNeedsLogin: boolean = false
+  private lowDataMode: boolean = false
+  private lastCardUpdateAt: number = 0
+  private lastCardState: string = ''
 
+  // 最近一次 MagicDNS 探针结果及其请求序号。
   private lastDnsProbe: string = ''
   private lastDnsProbeSeq: number = 0
   private handledProbeSeq: number = -1
 
   onCreate(want: Want) {
+    bindLocaleContext(this.context)
     console.info('[ArkMeshVpn] onCreate')
 
     if (want.parameters && want.parameters['goCore'] === 1) {
@@ -115,6 +129,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     this.cleanupVpn()
   }
 
+  // 记录事件；状态通道不可用时仅写日志。
   private note(kind: string, detail: string): void {
     console.info(`[ArkMeshVpn] EVENT ${kind} ${detail}`)
     const store = this.statusStore
@@ -123,6 +138,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     }
   }
 
+  // 每 2 秒写入心跳，不调用 Go 核心。
   private startHeartbeat(): void {
     if (this.heartTimer !== -1) {
       return
@@ -201,7 +217,6 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     }
   }
 
-  //
   private async runGoTunnel(want: Want): Promise<void> {
     try {
       this.initStatusStore()
@@ -212,9 +227,11 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       const authKey: string = (p && typeof p['authKey'] === 'string') ? p['authKey'] as string : ''
       const hostname: string = (p && typeof p['hostname'] === 'string') ? p['hostname'] as string : 'arkmesh-harmony'
       const exitNode: string = (p && typeof p['exitNode'] === 'string') ? p['exitNode'] as string : ''
+      this.lowDataMode = p !== undefined && p['lowData'] === 1
+      // 预授权密钥可为空，此时使用浏览器登录。
       if (serverUrl === '') {
         console.error('[GoTunnel] FAIL 缺少 serverUrl')
-        this.publishFailure('缺少控制面地址', 'no_server', null)
+        this.publishFailure(textOf(this.context, $r('app.string.vpn_error_no_server')), 'no_server', null)
         return
       }
 
@@ -227,11 +244,29 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
         console.warn(`[GoTunnel] filesDir 不可用(${e.message}), 回退 ${stateDir}`)
       }
       this.note('identity', `stateDir=${stateDir}`)
+      const ownBundle: string = (typeof want.bundleName === 'string' && want.bundleName !== '')
+        ? want.bundleName : 'com.arkmesh.client'
+      const profile: TunnelProfile | null = this.statusStore !== null
+        ? this.statusStore.readProfile(stateDir) : null
+      if (profile !== null) {
+        const fast: boolean = await this.tryFastTunnel(serverUrl, authKey, hostname, stateDir,
+          exitNode, ownBundle, profile)
+        if (fast) {
+          return
+        }
+        this.note('fast_path', '缓存配置未通过验证, 回退完整注册')
+        arkmeshNative.coreControlDown()
+        const released = await this.cleanupVpn()
+        if (!released) {
+          this.publishFailure(textOf(this.context, $r('app.string.vpn_error_release_failed')), 'vpn_create', null)
+          return
+        }
+      }
 
       const rc = arkmeshNative.coreControlUp(serverUrl, authKey, hostname, stateDir, exitNode)
       if (rc !== '') {
         console.error(`[GoTunnel] FAIL coreControlUp: ${rc}`)
-        this.publishFailure(`控制面启动失败: ${rc}`)
+        this.publishFailure(textOf(this.context, $r('app.string.vpn_error_server_start', rc)))
         return
       }
       console.info(`[GoTunnel] 第1步 无 TUN 注册已启动 exitNode=${exitNode !== '' ? exitNode : '(无)'}`)
@@ -243,20 +278,20 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       const nodeIPs: string[] = st1.nodeIPs !== undefined ? st1.nodeIPs : []
       if (nodeIPs.length === 0) {
         console.error('[GoTunnel] FAIL 控制面已连上但没拿到 nodeIPs')
-        this.publishFailure(ArkMeshVpnAbility.hintForKind('no_ip', ''), 'no_ip', st1)
+        this.publishFailure(this.hintForKind('no_ip', ''), 'no_ip', st1)
         return
       }
       const magicDns: string = st1.magicDNSSuffix !== undefined ? st1.magicDNSSuffix : ''
       console.info(`[GoTunnel] 第1步 PASS ips=${nodeIPs.join(',')} magicDNS=${magicDns}`)
 
-      const ownBundle: string = (typeof want.bundleName === 'string' && want.bundleName !== '')
-        ? want.bundleName : 'com.arkmesh.client'
-      const cfg = ArkMeshVpnAbility.buildTunnelConfig(nodeIPs, magicDns, exitNode !== '', ownBundle)
+      const advertisedRoutes: string[] = st1.routes !== undefined ? st1.routes : []
+      const cfg = ArkMeshVpnAbility.buildTunnelConfig(nodeIPs, magicDns, exitNode !== '', ownBundle,
+        advertisedRoutes)
       this.vpnConnection = vpnExtension.createVpnConnection(this.context)
-      const fd: number = await this.vpnConnection.create(cfg)
+      const fd: number = await this.createVpnWithConsent(this.vpnConnection, cfg)
       if (fd < 0) {
         console.error(`[GoTunnel] FAIL 创建 VPN 失败 fd=${fd}`)
-        this.publishFailure(`${ArkMeshVpnAbility.hintForKind('vpn_create', '')} (fd=${fd})`, 'vpn_create', st1)
+        this.publishFailure(this.hintForKind('vpn_create', ''), 'vpn_create', st1)
         return
       }
       this.tunnelFd = fd
@@ -268,47 +303,165 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       const rc2 = arkmeshNative.coreAttachTun(fd, cfg.mtu)
       if (rc2 !== '') {
         console.error(`[GoTunnel] FAIL coreAttachTun: ${rc2}`)
-        this.publishFailure(`挂载 TUN 失败: ${rc2}`, 'tun', st1)
+        await this.releaseTunnel()
+        this.publishFailure(textOf(this.context, $r('app.string.vpn_error_tun_mount', rc2)), 'tun', st1)
         return
       }
       console.info('[GoTunnel] 第3步 带 TUN 重建 tsnet 已受理')
       const st2 = await this.pollGoCore('重建', 105000, true)
       if (st2 === null) {
+        await this.releaseTunnel()
         return
       }
-      this.isRunning = true
-      this.startGoStatsTicker()
-      powerManager.init(this.context)
-      const keepaliveErr: string = await powerManager.startBackgroundTask()
-      this.note('keepalive', keepaliveErr === '' ? 'DATA_TRANSFER 已申请' : `申请失败: ${keepaliveErr}`)
-      const st3 = await this.awaitPeers(20000)
-      const ips2: string[] = st3.nodeIPs !== undefined ? st3.nodeIPs : []
-      const peerList: GoPeer[] = st3.peerList !== undefined ? st3.peerList : []
-      const peerDesc: string = peerList.map((p: GoPeer): string =>
-        `${p.ip}(${p.name !== undefined ? p.name : '?'},${p.online ? 'online' : 'offline'})`).join(' ')
-      console.info(`[GoTunnel] PASS 隧道就绪 tunFd=${st3.tunFd} ips=${ips2.join(',')} ` +
-        `dns=${st3.dnsName !== undefined ? st3.dnsName : ''} ` +
-        `peers=${st3.peers !== undefined ? st3.peers : 0} online=${st3.peersOnline !== undefined ? st3.peersOnline : 0} ` +
-        `exitNode=${st3.exitNode !== undefined && st3.exitNode !== '' ? st3.exitNode : '(无)'}`)
-      console.info(`[GoTunnel] peer 列表: ${peerDesc !== '' ? peerDesc : '(空)'}`)
+      await this.finishTunnel(stateDir)
+    } catch (err) {
+      const e = err as BusinessError
+      console.error(`[GoTunnel] FAIL 异常: ${e.message}`)
+      const released = await this.releaseTunnel()
+      const message: string = released
+        ? textOf(this.context, $r('app.string.vpn_error_tunnel', e.message))
+        : textOf(this.context, $r('app.string.vpn_error_tunnel_unreleased', e.message))
+      this.publishFailure(message)
+    }
+  }
 
+  private async tryFastTunnel(serverUrl: string, authKey: string, hostname: string, stateDir: string,
+    exitNode: string, ownBundle: string, profile: TunnelProfile): Promise<boolean> {
+    try {
+      this.note('fast_path', `使用 ${profile.savedAt} 保存的节点地址预建 TUN`)
+      const cfg = ArkMeshVpnAbility.buildTunnelConfig(profile.nodeIPs, profile.magicDNSSuffix,
+        exitNode !== '', ownBundle, profile.routes)
+      this.vpnConnection = vpnExtension.createVpnConnection(this.context)
+      const fd = await this.createVpnWithConsent(this.vpnConnection, cfg)
+      if (fd < 0) {
+        this.publishFailure(this.hintForKind('vpn_create', ''), 'vpn_create', null)
+        return true
+      }
+      this.tunnelFd = fd
+      const rc = arkmeshNative.coreControlUpWithTun(serverUrl, authKey, hostname, stateDir,
+        exitNode, fd, cfg.mtu)
+      if (rc !== '') {
+        this.note('fast_path', `单次启动未受理: ${rc}`)
+        return false
+      }
+      const wait = authKey === '' ? 360000 : 105000
+      const st = await this.pollGoCore('快速连接', wait, true, true)
+      if (st === null) {
+        await this.releaseTunnel()
+        return true
+      }
+      if (!this.sameConfiguration(profile, st)) {
+        this.note('fast_path', '服务端返回的地址、MagicDNS 或子网路由与缓存不一致')
+        return false
+      }
+      await this.finishTunnel(stateDir)
+      return true
+    } catch (err) {
+      const e = err as Error
+      this.note('fast_path', `快速连接异常: ${e.message}`)
+      await this.releaseTunnel()
+      this.publishFailure(textOf(this.context, $r('app.string.vpn_error_fast', e.message)))
+      return true
+    }
+  }
+
+  private sameConfiguration(profile: TunnelProfile, st: GoCoreStatus): boolean {
+    const actualIPs = st.nodeIPs !== undefined ? st.nodeIPs : []
+    if (profile.nodeIPs.length === 0 || profile.nodeIPs.length !== actualIPs.length
+      || profile.magicDNSSuffix !== (st.magicDNSSuffix !== undefined ? st.magicDNSSuffix : '')) {
+      return false
+    }
+    for (const ip of profile.nodeIPs) {
+      if (actualIPs.indexOf(ip) < 0) {
+        return false
+      }
+    }
+    const expectedRoutes = profile.routes.slice().sort()
+    const actualRoutes = (st.routes !== undefined ? st.routes : []).slice().sort()
+    if (expectedRoutes.length !== actualRoutes.length) {
+      return false
+    }
+    for (let i = 0; i < expectedRoutes.length; i++) {
+      if (expectedRoutes[i] !== actualRoutes[i]) {
+        return false
+      }
+    }
+    return true
+  }
+
+  private async finishTunnel(stateDir: string): Promise<void> {
+    this.isRunning = true
+    this.startGoStatsTicker()
+    powerManager.init(this.context)
+    const keepaliveErr = await powerManager.startBackgroundTask()
+    this.note('keepalive', keepaliveErr === '' ? 'DATA_TRANSFER 已申请' : `申请失败: ${keepaliveErr}`)
+    const st3 = await this.awaitPeers(20000)
+    if (this.statusStore !== null) {
+      this.statusStore.writeProfile(stateDir, st3)
+    }
+    const ips2: string[] = st3.nodeIPs !== undefined ? st3.nodeIPs : []
+    const peerList: GoPeer[] = st3.peerList !== undefined ? st3.peerList : []
+    const peerDesc: string = peerList.map((p: GoPeer): string =>
+      `${p.ip}(${p.name !== undefined ? p.name : '?'},${p.online ? 'online' : 'offline'})`).join(' ')
+    console.info(`[GoTunnel] PASS 隧道就绪 tunFd=${st3.tunFd} ips=${ips2.join(',')} ` +
+      `dns=${st3.dnsName !== undefined ? st3.dnsName : ''} ` +
+      `peers=${st3.peers !== undefined ? st3.peers : 0} online=${st3.peersOnline !== undefined ? st3.peersOnline : 0} ` +
+      `exitNode=${st3.exitNode !== undefined && st3.exitNode !== '' ? st3.exitNode : '(无)'}`)
+    console.info(`[GoTunnel] peer 列表: ${peerDesc !== '' ? peerDesc : '(空)'}`)
+
+    if (!this.lowDataMode) {
       const rc3 = arkmeshNative.corePingPeers('TSMP')
       if (rc3 !== '') {
         console.error(`[GoTunnel] WARN 隧道内 ping 未能启动: ${rc3}`)
       } else {
         await this.awaitPings(40000)
       }
-
       this.runAutoDnsProbe()
-    } catch (err) {
-      const e = err as BusinessError
-      console.error(`[GoTunnel] FAIL 异常: ${e.message}`)
-      this.publishFailure(`隧道异常: ${e.message}`)
+    } else {
+      this.note('low_data', '跳过连接后的自动 ping 与 MagicDNS 探针')
     }
   }
 
-  //
-  private async pollGoCore(label: string, timeoutMs: number, requireTun: boolean): Promise<GoCoreStatus | null> {
+  private async createVpnWithConsent(conn: vpnExtension.VpnConnection,
+    cfg: TunnelConfig): Promise<number> {
+    const deadline: number = Date.now() + CONSENT_WAIT_MS
+    let attempt: number = 0
+    let lastErr: string = ''
+    while (Date.now() < deadline) {
+      attempt++
+      try {
+        const fd: number = await conn.create(cfg)
+        if (fd >= 0) {
+          if (attempt > 1) {
+            this.note('consent', `授权后第 ${attempt} 次创建成功 fd=${fd}`)
+          }
+          return fd
+        }
+        lastErr = `fd=${fd}`
+      } catch (err) {
+        const e = err as BusinessError
+        lastErr = `${e.code} ${e.message}`
+        if (e.code === 401) {
+          this.note('consent', `VpnConfig 参数不对, 不重试: ${lastErr}`)
+          return -1
+        }
+      }
+      if (attempt === 1) {
+        this.note('consent', `创建 VPN 被拒(${lastErr}), 等用户在弹窗里授权`)
+      }
+      try {
+        await conn.destroy()
+      } catch (err) {
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, CONSENT_POLL_MS))
+    }
+    console.error(`[GoTunnel] FAIL ${CONSENT_WAIT_MS / 1000}s 内没有等到授权, 最后一次: ${lastErr}`)
+    return -1
+  }
+
+  // 轮询 Go 核心状态，成功返回状态，失败或超时返回 null。
+  private async pollGoCore(label: string, timeoutMs: number, requireTun: boolean,
+    reportFailure: boolean = true): Promise<GoCoreStatus | null> {
     const deadline = Date.now() + timeoutMs
     let last: GoCoreStatus | null = null
     while (Date.now() < deadline) {
@@ -320,7 +473,9 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       } catch (err) {
         const e = err as BusinessError
         console.error(`[GoTunnel] ${label} status 解析失败(${e.message}): ${raw}`)
-        this.publishFailure(`${label}状态解析失败: ${e.message}`, 'unknown', null)
+        if (reportFailure) {
+          this.publishFailure(textOf(this.context, $r('app.string.vpn_error_status', e.message)), 'unknown', null)
+        }
         return null
       }
       last = st
@@ -334,7 +489,9 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
         const rawErr: string = st.error !== undefined && st.error !== '' ? st.error : '(Go 未给出 error)'
         const kind: string = st.failKind !== undefined && st.failKind !== '' ? st.failKind : 'unknown'
         console.error(`[GoTunnel] FAIL ${label}失败 kind=${kind}: ${rawErr}`)
-        this.publishFailure(ArkMeshVpnAbility.hintForKind(kind, rawErr), kind, st)
+        if (reportFailure) {
+          this.publishFailure(this.hintForKind(kind, rawErr), kind, st)
+        }
         return null
       }
       if (st.backendState === 'NeedsLogin' && !this.sawNeedsLogin) {
@@ -358,43 +515,60 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       }
     }
     console.error(`[GoTunnel] FAIL ${label} ${timeoutMs}ms 超时仍未就绪 kind=${kind} last=${lastErr}`)
-    this.publishFailure(`${label}在 ${secs}s 内没有完成: ${ArkMeshVpnAbility.hintForKind(kind, lastErr)}`,
-      kind, last)
+    if (reportFailure) {
+      this.publishFailure(textOf(this.context, $r('app.string.vpn_timeout', this.stageName(label), secs,
+        this.hintForKind(kind, lastErr))), kind, last)
+    }
     return null
   }
 
-  private static hintForKind(kind: string, raw: string): string {
+  private stageName(label: string): string {
+    switch (label) {
+      case '注册':
+        return textOf(this.context, $r('app.string.vpn_stage_register'))
+      case '重建':
+        return textOf(this.context, $r('app.string.vpn_stage_rebuild'))
+      case '快速连接':
+        return textOf(this.context, $r('app.string.vpn_stage_fast'))
+      default:
+        return label
+    }
+  }
+
+  private hintForKind(kind: string, raw: string): string {
     switch (kind) {
       case 'needs_login':
-        return '这台服务器要求先在浏览器里完成登录, 登录没有在时限内完成; 也可以改用预授权密钥注册'
+        return textOf(this.context, $r('app.string.vpn_hint_needs_login'))
       case 'auth_rejected':
-        return '预授权密钥被服务器拒绝(无效、已过期或已用尽), 请在服务端重新生成一把'
+        return textOf(this.context, $r('app.string.vpn_hint_auth_rejected'))
       case 'dns':
-        return '控制面地址解析失败, 请检查域名是否写错, 以及这台设备当前网络能否访问它'
+        return textOf(this.context, $r('app.string.vpn_hint_dns'))
       case 'tls':
-        return 'TLS 证书校验未通过, 请检查服务端证书配置(自签证书需要设备侧信任)'
+        return textOf(this.context, $r('app.string.vpn_hint_tls'))
       case 'unreachable':
-        return '连不上这台服务器, 请确认地址、端口, 以及防火墙是否放行了 443'
+        return textOf(this.context, $r('app.string.vpn_hint_unreachable'))
       case 'wrong_endpoint':
-        return '地址能通但返回"未找到", 请确认填的是 Headscale 的控制面地址而不是别的站点'
+        return textOf(this.context, $r('app.string.vpn_hint_wrong_endpoint'))
       case 'exit_node':
-        return '隧道已连上, 但出口节点没有生效; 可先不选出口节点连一次, 再检查服务端对该节点的出口审批'
+        return textOf(this.context, $r('app.string.vpn_hint_exit_node'))
       case 'tun':
-        return 'VPN 通道挂载失败, 请重新点一次连接; 反复如此请重启设备'
+        return textOf(this.context, $r('app.string.vpn_hint_tun'))
       case 'no_ip':
-        return '服务器连上了但没有分配到 mesh 地址, 请检查服务端设备数量上限与 ACL'
+        return textOf(this.context, $r('app.string.vpn_hint_no_ip'))
       case 'vpn_create':
-        return '系统没有批准建立 VPN 通道, 请在弹窗中选择允许'
+        return textOf(this.context, $r('app.string.vpn_hint_vpn_create'))
       case 'timeout':
-        return '注册没有在规定时间内完成, 多半是这台设备到服务器的链路太慢, 可先看诊断里的网络检测'
+        return textOf(this.context, $r('app.string.vpn_hint_timeout'))
       default:
-        return raw !== '' ? raw : '隧道未能建立'
+        return raw !== ''
+          ? textOf(this.context, $r('app.string.vpn_error_unknown', raw))
+          : textOf(this.context, $r('app.string.vpn_error_unknown_empty'))
     }
   }
 
   private async awaitPeers(timeoutMs: number): Promise<GoCoreStatus> {
     const deadline = Date.now() + timeoutMs
-    let last: GoCoreStatus = { state: 'up' }
+    let last: GoCoreStatus = emptyCoreStatus('up')
     while (Date.now() < deadline) {
       const raw = arkmeshNative.coreControlStatus()
       try {
@@ -415,7 +589,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
 
   private async awaitPings(timeoutMs: number): Promise<void> {
     const deadline = Date.now() + timeoutMs
-    let last: GoCoreStatus = { state: 'up' }
+    let last: GoCoreStatus = emptyCoreStatus('up')
     while (Date.now() < deadline) {
       await new Promise<void>((resolve) => setTimeout(resolve, 2000))
       try {
@@ -454,7 +628,6 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     }
   }
 
-  //
   private initStatusStore(): void {
     let dir = ''
     try {
@@ -465,7 +638,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       return
     }
     this.statusStore = new TunnelStatusStore(dir)
-    const boot: GoCoreStatus = { state: 'boot' }
+    const boot: GoCoreStatus = emptyCoreStatus('boot')
     this.statusStore.write(boot)
     this.lastCoreState = 'boot'
     this.startHeartbeat()
@@ -485,6 +658,7 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     try {
       st = JSON.parse(arkmeshNative.coreControlStatus()) as GoCoreStatus
     } catch (err) {
+      // 状态不可解析时不更新快照，并仅记录一次。
       if (this.lastCoreState !== 'unreadable') {
         const e = err as BusinessError
         this.note('unreadable', `coreControlStatus 返回不可解析内容: ${e.message}`)
@@ -492,11 +666,13 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       }
       return
     }
-    if (st.state !== this.lastCoreState) {
+    const stateChanged = st.state !== this.lastCoreState
+    if (stateChanged) {
       this.note('state', `${this.lastCoreState} -> ${st.state}`)
       this.lastCoreState = st.state
     }
     store.write(st)
+    this.updateStatusCards(stateChanged)
     this.handleDnsProbeRequest(st)
     if (this.lastDnsProbe !== '') {
       st.dnsProbe = this.lastDnsProbe
@@ -505,6 +681,31 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     }
   }
 
+  private updateStatusCards(force: boolean): void {
+    const store = this.statusStore
+    if (store === null) {
+      return
+    }
+    const now = Date.now()
+    const interval = this.lowDataMode ? 15000 : 2000
+    if (!force && now - this.lastCardUpdateAt < interval) {
+      return
+    }
+    const ids = store.readFormIds()
+    if (ids.length === 0) {
+      return
+    }
+    this.lastCardUpdateAt = now
+    this.lastCardState = this.lastCoreState
+    for (const formId of ids) {
+      formProvider.updateForm(formId, statusCardBinding(this.context.filesDir))
+        .catch((err: Error) => {
+          console.warn(`[ArkMeshVpn] 更新卡片 ${formId} 失败: ${err.message}`)
+        })
+    }
+  }
+
+  // 仅在隧道已连接时执行探针请求。
   private handleDnsProbeRequest(st: GoCoreStatus): void {
     const store = this.statusStore
     if (store === null) {
@@ -535,14 +736,16 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     console.info(`[GoTunnel] MagicDNS 探针(自动): ${result}`)
   }
 
-  //
+  // 发布失败状态，并保留来源状态的诊断信息。
   private publishFailure(msg: string, kind: string = 'unknown', from: GoCoreStatus | null = null): void {
     this.stopStatusWriter()
     const store = this.statusStore
     if (store === null) {
       return
     }
-    const failed: GoCoreStatus = { state: 'failed', error: msg, failKind: kind }
+    const failed: GoCoreStatus = emptyCoreStatus('failed')
+    failed.error = msg
+    failed.failKind = kind
     this.note('fail', `${kind} ${msg}`)
     if (from !== null) {
       failed.backendState = from.backendState
@@ -557,6 +760,8 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       failed.logs = logs
     }
     store.write(failed)
+    this.lastCoreState = 'failed'
+    this.updateStatusCards(true)
   }
 
   private writeStopped(): void {
@@ -566,6 +771,8 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       return
     }
     store.writeStopped()
+    this.lastCoreState = 'stopped'
+    this.updateStatusCards(true)
   }
 
   private stopStatusWriter(): void {
@@ -575,7 +782,6 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     }
   }
 
-  //
   private startGoStatsTicker(): void {
     if (this.goStatsTimer !== -1) {
       return
@@ -601,10 +807,9 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     }
   }
 
-  //
-  //
+  // 使用节点地址、路由与 DNS 配置构造隧道。
   private static buildTunnelConfig(nodeIPs: string[], magicSuffix: string, useExitNode: boolean,
-    ownBundle: string): TunnelConfig {
+    ownBundle: string, advertisedRoutes: string[]): TunnelConfig {
     const magicDns: boolean = magicSuffix !== ''
     const addresses: AddressWithPrefix[] = []
     let hasV6 = false
@@ -625,6 +830,24 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       routes.push(new Route('', new AddressWithPrefix(new Address('fd7a:115c:a1e0::', 2), 104),
         new Address('', 2), false, false))
     }
+    const seenRoutes: string[] = ['100.64.0.0/10', 'fd7a:115c:a1e0::/104']
+    for (const cidr of advertisedRoutes) {
+      const slash = cidr.lastIndexOf('/')
+      if (slash <= 0 || seenRoutes.indexOf(cidr) >= 0) {
+        continue
+      }
+      const ip = cidr.substring(0, slash)
+      const prefix = Number.parseInt(cidr.substring(slash + 1), 10)
+      const family = ip.indexOf(':') >= 0 ? 2 : 1
+      const maxPrefix = family === 2 ? 128 : 32
+      if (!Number.isInteger(prefix) || prefix <= 0 || prefix > maxPrefix
+        || !ArkMeshVpnAbility.isIpLiteral(ip, family)) {
+        continue
+      }
+      routes.push(new Route('', new AddressWithPrefix(new Address(ip, family), prefix),
+        new Address('', family), false, false))
+      seenRoutes.push(cidr)
+    }
     if (useExitNode) {
       routes.push(new Route('', new AddressWithPrefix(new Address('0.0.0.0', 1), 1),
         new Address('', 1), false, false))
@@ -638,24 +861,44 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
       }
     }
 
-    //
+    // MagicDNS 启用时下发 DNS 服务器。
     const dns: string[] = magicDns ? ['100.100.100.100', '223.5.5.5'] : []
 
+    // 为 MagicDNS 服务器添加主机路由。
     if (magicDns) {
       routes.push(new Route('', new AddressWithPrefix(new Address('100.100.100.100', 1), 32),
         new Address('', 1), false, false))
     }
 
+    // 使用 1280 字节 MTU。
     const cfg = new TunnelConfig(addresses, routes, 1280, dns)
 
-    //
+    // 将 MagicDNS 后缀配置为 DNS 搜索域。
     cfg.searchDomains = magicDns ? [magicSuffix] : []
 
-    //
-    //
-    //
+    // 将本应用排除在 VPN 之外。
     cfg.blockedApplications = [ownBundle]
     return cfg
+  }
+
+  private static isIpLiteral(ip: string, family: number): boolean {
+    if (family === 2) {
+      return ip.length > 1 && ip.length <= 45 && /^[0-9a-fA-F:]+$/.test(ip) && ip.indexOf(':') >= 0
+    }
+    const parts = ip.split('.')
+    if (parts.length !== 4) {
+      return false
+    }
+    for (const part of parts) {
+      if (part === '' || part.length > 3 || !/^\d+$/.test(part)) {
+        return false
+      }
+      const value = Number.parseInt(part, 10)
+      if (value < 0 || value > 255) {
+        return false
+      }
+    }
+    return true
   }
 
   private static extractHost(url: string): string {
@@ -675,29 +918,27 @@ export default class ArkMeshVpnAbility extends VpnExtensionAbility {
     return s
   }
 
-  private async cleanupVpn(): Promise<void> {
-    try {
-      console.info('[ArkMeshVpn] Cleaning up VPN...')
-
-      if (this.vpnConnection) {
-        await this.vpnConnection.destroy()
-        console.info('[ArkMeshVpn] VPN connection destroyed')
-      }
-      
-      this.tunnelFd = -1
-      this.vpnConnection = null
-      
-      console.info('[ArkMeshVpn] VPN cleanup completed')
-    } catch (err) {
-      console.error('[ArkMeshVpn] VPN cleanup failed:', err)
-    }
+  private async releaseTunnel(): Promise<boolean> {
+    arkmeshNative.coreControlDown()
+    return await this.cleanupVpn()
   }
 
-  private getPrefixLength(cidr: string): number {
-    const parts = cidr.split('/')
-    if (parts.length > 1) {
-      return parseInt(parts[1], 10)
+  private async cleanupVpn(): Promise<boolean> {
+    const conn = this.vpnConnection
+    if (conn === null) {
+      this.tunnelFd = -1
+      return true
     }
-    return 32
+    try {
+      await conn.destroy()
+      this.tunnelFd = -1
+      this.vpnConnection = null
+      console.info('[ArkMeshVpn] VPN connection destroyed')
+      return true
+    } catch (err) {
+      const e = err as Error
+      console.error(`[ArkMeshVpn] VPN cleanup failed: ${e.message}`)
+      return false
+    }
   }
 }

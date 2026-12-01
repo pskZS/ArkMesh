@@ -16,20 +16,30 @@ import { common } from '@kit.AbilityKit'
 import { Card, SectionHead, ActionButton, KeyValueRow, StatusDot, ButtonVariant } from '../common/Components'
 import { Palette, Type, Space, Radius, Size, Icon, Tone, toneIcon } from '../common/Theme'
 import { copyText } from '../common/Clipboard'
-import { requestDiagnostics, requestConnection } from '../common/UiBus'
+import {
+  requestDiagnostics, requestConnection, requestAdvisor, markHomeReturn, clearHomeReturn
+} from '../common/UiBus'
+import { networkMonitor } from '../core/NetworkMonitor'
+import { ConnectionQuality, inspectQuality } from '../core/LocalAdvisor'
+import { curves } from '@kit.ArkUI'
+import { formatBytes, formatSpeed } from '../common/TrafficFormat'
 
+// 启动状态快照的宽限窗口。
 const START_GRACE_MS = 60000
 
+// 判定快照过期前允许的连续过期次数。
 const STALE_FLIP_HITS = 2
 
 const MAX_AUTO_RECONNECT = 3
 
+// 概览页；隧道状态以扩展进程快照为准。
 @Component
 export struct HomeView {
   @Link @Watch('onTabChange') activeTab: number
   @State status: ArkMeshStatus = ArkMeshStatus.DISCONNECTED
   @State statusMessage: ResourceStr = $r('app.string.home_not_connected')
   @State statusDetail: ResourceStr = ''
+  // 失败详情与展开状态。
   @State failDetail: string = ''
   @State failExpanded: boolean = false
   @State loginUrl: string = ''
@@ -40,21 +50,58 @@ export struct HomeView {
   @State exitNodeName: string = ''
   @State serverUrl: string = ''
   @State authKey: string = ''
+  @State qualityPath: string = ''
+  @State qualityLatency: string = ''
+  @State qualityDns: string = ''
+  @State qualityHandshake: string = ''
+  @State qualityIssue: boolean = false
+  @State routeCount: number = 0
+  @State downloadSpeed: string = '0 B/s'
+  @State uploadSpeed: string = '0 B/s'
+  @State sessionTraffic: string = '0 B'
+  @State lowDataMode: boolean = false
+  @StorageProp('arkmeshReduceMotion') reduceMotion: boolean = false
   private statusTimerId: number = -1
+  private reconnectTimerId: number = -1
+  private networkWired: boolean = false
   private pendingStartAt: number = 0
   private staleHits: number = 0
   private reconnectTries: number = 0
+  private lastStartError: string = ''
   private store: TunnelStatusStore | null = null
 
   aboutToAppear() {
     this.loadConfig()
+    if (!this.networkWired) {
+      this.networkWired = true
+      networkMonitor.onReconnect(() => {
+        if (this.wantsConnection()) {
+          this.autoReconnect($r('app.string.home_reason_network_changed'), true)
+        }
+      })
+      networkMonitor.onDisconnect(() => {
+        if (this.status === ArkMeshStatus.CONNECTED) {
+          this.statusDetail = $r('app.string.home_waiting_network')
+        }
+      })
+    }
+    networkMonitor.startMonitoring()
     this.startStatusPolling()
   }
 
   aboutToDisappear() {
+    networkMonitor.stopMonitoring()
+    this.cancelReconnectTimer()
     if (this.statusTimerId !== -1) {
       clearTimeout(this.statusTimerId)
       this.statusTimerId = -1
+    }
+  }
+
+  private cancelReconnectTimer(): void {
+    if (this.reconnectTimerId !== -1) {
+      clearTimeout(this.reconnectTimerId)
+      this.reconnectTimerId = -1
     }
   }
 
@@ -62,6 +109,7 @@ export struct HomeView {
     this.serverUrl = storageUtils.getString('serverUrl', '')
     this.authKey = storageUtils.getString('authKey', '')
     this.exitNodeName = TunnelControl.exitNodeName()
+    this.lowDataMode = storageUtils.getBoolean('lowDataMode', false)
   }
 
   // 只有控制面地址是必需的; 预授权密钥留空时走浏览器交互式登录。
@@ -87,22 +135,25 @@ export struct HomeView {
     this.failExpanded = false
     this.loginUrl = ''
     this.reconnectTries = 0
+    this.lastStartError = ''
+    this.cancelReconnectTimer()
     this.pendingStartAt = Date.now()
+    // 保存连接意图，供自动重连判断。
     storageUtils.setString('wantConnected', '1')
     TunnelControl.start()
       .then(() => {
         console.info('[GoTunnel] VPN 扩展已启动(goTunnel 模式)')
       })
       .catch((e: Error) => {
-        this.status = ArkMeshStatus.ERROR
-        this.statusMessage = $r('app.string.home_connect_failed')
-        this.statusDetail = e.message
-        this.pendingStartAt = 0
+        this.statusMessage = $r('app.string.home_starting_tunnel')
+        this.statusDetail = $r('app.string.home_awaiting_consent')
+        this.lastStartError = e.message
         console.error('[GoTunnel] VPN 扩展启动失败: ' + e.message)
       })
   }
 
   stopTunnel() {
+    this.cancelReconnectTimer()
     this.pendingStartAt = 0
     this.reconnectTries = 0
     storageUtils.setString('wantConnected', '0')
@@ -143,11 +194,12 @@ export struct HomeView {
     this.scheduleNext()
   }
 
+  // 按页面可见性与连接状态调整轮询间隔。
   private scheduleNext(): void {
     if (this.statusTimerId !== -1) {
       return
     }
-    const delay: number = this.status === ArkMeshStatus.CONNECTING ? 2000 : 4000
+    const delay: number = this.status === ArkMeshStatus.CONNECTING ? 2000 : (this.lowDataMode ? 8000 : 4000)
     this.statusTimerId = setTimeout(() => {
       this.statusTimerId = -1
       if (this.activeTab === 0) {
@@ -159,9 +211,45 @@ export struct HomeView {
 
   onTabChange() {
     if (this.activeTab === 0) {
+      clearHomeReturn()
       this.loadConfig()
       this.refreshTunnelStatus()
     }
+  }
+
+  private showFailure(core: GoCoreStatus): void {
+    this.cancelReconnectTimer()
+    this.pendingStartAt = 0
+    this.staleHits = 0
+    const kind: string = core.failKind !== undefined ? core.failKind : 'unknown'
+    this.status = ArkMeshStatus.ERROR
+    this.statusMessage = kind === 'needs_login'
+      ? $r('app.string.home_needs_login') : $r('app.string.home_connect_failed')
+    this.statusDetail = core.error !== undefined && core.error !== ''
+      ? core.error : $r('app.string.home_tunnel_failed')
+    this.loginUrl = kind === 'needs_login' && core.authUrl !== undefined ? core.authUrl : ''
+    const attempt: string = this.describeAttempt(core)
+    const trail: string = this.describeEventTrail()
+    this.failDetail = trail === '' ? attempt : `${attempt}\n${trail}`
+  }
+
+  private updateQuality(core: GoCoreStatus): void {
+    const quality: ConnectionQuality = inspectQuality(core)
+    this.qualityPath = tr(quality.path === 'direct' ? $r('app.string.quality_path_direct')
+      : (quality.path === 'derp' ? $r('app.string.quality_path_derp')
+        : (quality.path === 'reachable' ? $r('app.string.quality_path_reachable') : $r('app.string.quality_pending'))))
+    this.qualityLatency = quality.latencyMs < 0 ? tr($r('app.string.quality_pending'))
+      : tr($r('app.string.quality_latency', quality.latencyMs))
+    const dns = core.dnsProbe !== undefined ? core.dnsProbe : ''
+    this.qualityDns = dns === '' ? tr($r('app.string.quality_not_tested'))
+      : (quality.dnsOk ? tr($r('app.string.quality_dns_ok')) : tr($r('app.string.quality_dns_issue')))
+    this.qualityHandshake = quality.handshakeAgeSec < 0 ? tr($r('app.string.quality_not_tested'))
+      : tr($r('app.string.quality_handshake_age', quality.handshakeAgeSec))
+    this.qualityIssue = quality.issueCode !== ''
+    this.routeCount = core.routes !== undefined ? core.routes.length : 0
+    this.downloadSpeed = formatSpeed(core.downloadBps)
+    this.uploadSpeed = formatSpeed(core.uploadBps)
+    this.sessionTraffic = formatBytes(core.downloadBytes + core.uploadBytes)
   }
 
   refreshTunnelStatus(): void {
@@ -175,15 +263,35 @@ export struct HomeView {
       this.showNoTunnel($r('app.string.home_not_connected'))
       return
     }
+    if (this.pendingStartAt !== 0 && snap.updatedAt < this.pendingStartAt) {
+      const waited = Date.now() - this.pendingStartAt
+      if (waited < START_GRACE_MS) {
+        this.status = ArkMeshStatus.CONNECTING
+        this.statusMessage = $r('app.string.home_starting_tunnel')
+        this.statusDetail = $r('app.string.home_starting_tunnel_desc')
+        return
+      }
+      this.pendingStartAt = 0
+      if (this.wantsConnection()) {
+        this.autoReconnect($r('app.string.home_reason_no_response', Math.round(waited / 1000)))
+        return
+      }
+    }
+    // stopped 状态不参与快照过期判定，并按连接意图处理。
     if (snap.core.state === 'stopped') {
       this.staleHits = 0
       if (this.wantsConnection()) {
-        this.autoReconnect($r('app.string.home_reason_ext_killed'))
+        this.reconnectWhenIdle($r('app.string.home_reason_ext_killed'))
       } else {
         this.showNoTunnel($r('app.string.home_disconnected'))
       }
       return
     }
+    if (snap.core.state === 'failed') {
+      this.showFailure(snap.core)
+      return
+    }
+    // 快照连续过期达到阈值后判定为不可用。
     if (Date.now() - snap.updatedAt > SNAPSHOT_STALE_MS) {
       this.staleHits++
       if (this.staleHits < STALE_FLIP_HITS) {
@@ -192,13 +300,14 @@ export struct HomeView {
       const goneSecs: number = Math.round((Date.now() - snap.updatedAt) / 1000)
       const heart: TunnelHeart | null = store.readHeart()
       if (heart !== null && Date.now() - heart.at < HEART_STALE_MS) {
+        // 心跳仍有效时保持原状态并显示延迟。
         if (this.status === ArkMeshStatus.CONNECTED || this.status === ArkMeshStatus.CONNECTING) {
           this.statusDetail = $r('app.string.home_status_lagging', goneSecs, heart.pid)
           return
         }
       }
       if (this.wantsConnection()) {
-        this.autoReconnect($r('app.string.home_reason_no_heartbeat', goneSecs))
+        this.reconnectWhenIdle($r('app.string.home_reason_no_heartbeat', goneSecs))
         return
       }
       this.showNoTunnel($r('app.string.home_tunnel_stopped'),
@@ -210,6 +319,7 @@ export struct HomeView {
     this.pendingStartAt = 0
     const core: GoCoreStatus = snap.core
     if (core.state === 'up') {
+      this.cancelReconnectTimer()
       this.status = ArkMeshStatus.CONNECTED
       this.statusMessage = $r('app.string.home_connected')
       this.statusDetail = $r('app.string.home_traffic_in')
@@ -217,6 +327,7 @@ export struct HomeView {
       this.failExpanded = false
       this.loginUrl = ''
       this.reconnectTries = 0
+      this.updateQuality(core)
       const ips: string[] = core.nodeIPs !== undefined ? core.nodeIPs : []
       this.meshIP = ips.length > 0 ? ips[0] : ''
       const rawName: string = core.dnsName !== undefined ? core.dnsName : ''
@@ -224,6 +335,7 @@ export struct HomeView {
       this.dnsName = rawName.endsWith('.') ? rawName.substring(0, rawName.length - 1) : rawName
       this.onlineCount = core.peersOnline !== undefined ? core.peersOnline : 0
       this.peerTotal = core.peers !== undefined ? core.peers : 0
+      // 显示隧道实际使用的出口节点。
       const activeIP: string = core.exitNode !== undefined ? core.exitNode : ''
       if (activeIP === '') {
         this.exitNodeName = ''
@@ -240,6 +352,7 @@ export struct HomeView {
       }
       return
     }
+    // 控制面已注册但 TUN 尚未就绪。
     if (core.state === 'registered') {
       this.status = ArkMeshStatus.CONNECTING
       this.statusMessage = $r('app.string.home_attaching')
@@ -250,16 +363,7 @@ export struct HomeView {
     }
 
     if (core.state === 'failed') {
-      const kind: string = core.failKind !== undefined ? core.failKind : 'unknown'
-      this.status = ArkMeshStatus.ERROR
-      this.statusMessage = kind === 'needs_login'
-        ? $r('app.string.home_needs_login') : $r('app.string.home_connect_failed')
-      this.statusDetail = core.error !== undefined && core.error !== ''
-        ? core.error : $r('app.string.home_tunnel_failed')
-      this.loginUrl = kind === 'needs_login' && core.authUrl !== undefined ? core.authUrl : ''
-      const attempt: string = this.describeAttempt(core)
-      const trail: string = this.describeEventTrail()
-      this.failDetail = trail === '' ? attempt : `${attempt}\n${trail}`
+      this.showFailure(core)
       return
     }
 
@@ -324,7 +428,6 @@ export struct HomeView {
     return lines.join('\n')
   }
 
-
   private describeEventTrail(): string {
     const store = this.statusStore()
     if (store === null) {
@@ -343,39 +446,68 @@ export struct HomeView {
     return storageUtils.getString('wantConnected', '0') === '1'
   }
 
-  private autoReconnect(reason: ResourceStr): void {
+  private reconnectWhenIdle(reason: ResourceStr): void {
+    if (this.pendingStartAt !== 0) {
+      const waited = Date.now() - this.pendingStartAt
+      if (waited < START_GRACE_MS) {
+        this.status = ArkMeshStatus.CONNECTING
+        this.statusMessage = $r('app.string.home_starting_tunnel')
+        this.statusDetail = $r('app.string.home_starting_tunnel_desc')
+        return
+      }
+      this.pendingStartAt = 0
+    }
+    this.autoReconnect(reason)
+  }
+
+  private autoReconnect(reason: ResourceStr, immediate: boolean = false): void {
+    if (this.reconnectTimerId !== -1 || this.pendingStartAt !== 0) {
+      return
+    }
     const reasonText: string = tr(reason)
     if (this.reconnectTries >= MAX_AUTO_RECONNECT) {
       this.status = ArkMeshStatus.ERROR
       this.statusMessage = $r('app.string.home_reconnect_exhausted')
       this.statusDetail = $r('app.string.home_reconnect_exhausted_desc', this.reconnectTries, reasonText)
       const trail: string = this.describeEventTrail()
-      this.failDetail = trail
+      this.failDetail = this.lastStartError === '' ? trail
+        : (trail === '' ? this.lastStartError : `${trail}\n${this.lastStartError}`)
       return
     }
     this.reconnectTries++
     this.staleHits = 0
-    this.pendingStartAt = Date.now()
+    this.pendingStartAt = 0
     this.failDetail = ''
     this.loginUrl = ''
     this.status = ArkMeshStatus.CONNECTING
     this.statusMessage = $r('app.string.home_auto_reconnecting')
-    this.statusDetail = $r('app.string.home_auto_reconnect_desc',
-      reasonText, this.reconnectTries, MAX_AUTO_RECONNECT)
-    console.warn(`[HomeView] 自动重连 ${this.reconnectTries}/${MAX_AUTO_RECONNECT}: ${reasonText}`)
-    TunnelControl.start()
-      .then(() => {
-        console.info('[HomeView] 自动重连已拉起扩展进程')
-      })
-      .catch((e: Error) => {
-        this.status = ArkMeshStatus.ERROR
-        this.statusMessage = $r('app.string.home_auto_reconnect_failed')
-        this.statusDetail = e.message
-        this.pendingStartAt = 0
-      })
+    const baseDelay = immediate ? 0 : Math.min(10000, 1000 * Math.pow(2, this.reconnectTries - 1))
+    const delay = baseDelay + (immediate ? 0 : Math.floor(Math.random() * 500))
+    this.statusDetail = delay === 0
+      ? $r('app.string.home_reconnect_now', reasonText)
+      : $r('app.string.home_reconnect_backoff', reasonText, Math.ceil(delay / 1000))
+    console.warn(`[HomeView] 自动重连 ${this.reconnectTries}/${MAX_AUTO_RECONNECT}: ${reasonText}, ${delay}ms`)
+    this.reconnectTimerId = setTimeout(() => {
+      this.reconnectTimerId = -1
+      if (!this.wantsConnection()) {
+        return
+      }
+      this.pendingStartAt = Date.now()
+      TunnelControl.start()
+        .then(() => {
+          console.info('[HomeView] 自动重连已拉起扩展进程')
+        })
+        .catch((e: Error) => {
+          this.lastStartError = e.message
+          console.warn('[HomeView] 自动重连的启动请求被拒: ' + e.message)
+        })
+    }, delay)
   }
 
   private showNoTunnel(msg: ResourceStr, reason: ResourceStr = ''): void {
+    if (this.reconnectTimerId !== -1) {
+      return
+    }
     if (this.pendingStartAt !== 0) {
       const waited: number = Date.now() - this.pendingStartAt
       if (waited < START_GRACE_MS) {
@@ -386,10 +518,14 @@ export struct HomeView {
       }
       const secs: number = Math.round(waited / 1000)
       this.pendingStartAt = 0
+      if (this.wantsConnection()) {
+        this.autoReconnect($r('app.string.home_reason_no_response', secs))
+        return
+      }
       this.status = ArkMeshStatus.ERROR
       this.statusMessage = $r('app.string.home_connect_failed')
       this.statusDetail = $r('app.string.home_no_response', secs)
-      this.failDetail = ''
+      this.failDetail = this.lastStartError
       this.loginUrl = ''
       return
     }
@@ -434,8 +570,7 @@ export struct HomeView {
       return $r('app.string.home_login_title')
     }
     const message: string = tr(this.statusMessage)
-    if (message === tr($r('app.string.home_reconnect_exhausted'))
-      || message === tr($r('app.string.home_auto_reconnect_failed'))) {
+    if (message === tr($r('app.string.home_reconnect_exhausted'))) {
       return $r('app.string.home_reconnect_failed_title')
     }
     return $r('app.string.home_failed_title')
@@ -510,8 +645,8 @@ export struct HomeView {
       // 顶栏固定在滚动区之外, 不随内容滚走。
       Row({ space: Space.sm }) {
         Image($r('app.media.startIcon'))
-          .width(Size.iconHero)
-          .height(Size.iconHero)
+          .width(Size.logoHero)
+          .height(Size.logoHero)
           .borderRadius(Radius.sm)
         Text('ArkMesh')
           .fontSize(Type.title)
@@ -525,7 +660,7 @@ export struct HomeView {
       Column({ space: Space.lg }) {
 
         // ==== 状态主卡片 ====
-        Card() {
+        Card({ immersive: true }) {
           Column({ space: Space.lg }) {
             Column({ space: Space.md }) {
               if (this.status === ArkMeshStatus.CONNECTING) {
@@ -537,6 +672,14 @@ export struct HomeView {
                 SymbolGlyph(this.statusGlyph())
                   .fontSize(Size.iconStatus)
                   .fontColor([toneIcon(this.statusTone())])
+                  .scale({
+                    x: this.status === ArkMeshStatus.CONNECTED ? 1.06 : 1,
+                    y: this.status === ArkMeshStatus.CONNECTED ? 1.06 : 1
+                  })
+                  .animation({
+                    duration: this.reduceMotion ? 0 : 260,
+                    curve: curves.responsiveSpringMotion()
+                  })
               }
               Column({ space: Space.xs }) {
                 Text(this.statusMessage)
@@ -629,6 +772,7 @@ export struct HomeView {
               variant: ButtonVariant.Neutral,
               symbol: Icon.diagnostics,
               action: (): void => {
+                markHomeReturn()
                 requestDiagnostics()
                 this.activeTab = 2
               }
@@ -694,6 +838,7 @@ export struct HomeView {
               value: `${this.onlineCount} / ${this.peerTotal}`,
               arrow: true,
               onTap: (): void => {
+                markHomeReturn()
                 this.activeTab = 1
               }
             })
@@ -703,7 +848,39 @@ export struct HomeView {
               valueTone: this.exitNodeName !== '' ? Tone.Accent : Tone.Neutral,
               arrow: true,
               onTap: (): void => {
+                markHomeReturn()
                 this.activeTab = 1
+              }
+            })
+          }
+        }
+
+        if (this.status === ArkMeshStatus.CONNECTED) {
+          Card() {
+            SectionHead({
+              title: $r('app.string.quality_title'),
+              desc: this.qualityIssue ? $r('app.string.quality_issue_hint') : $r('app.string.quality_desc')
+            })
+            KeyValueRow({ label: $r('app.string.quality_path'), value: this.qualityPath })
+            KeyValueRow({ label: $r('app.string.quality_latency_label'), value: this.qualityLatency })
+            KeyValueRow({ label: $r('app.string.card_download'), value: this.downloadSpeed })
+            KeyValueRow({ label: $r('app.string.card_upload'), value: this.uploadSpeed })
+            KeyValueRow({ label: $r('app.string.quality_session'), value: this.sessionTraffic })
+            KeyValueRow({
+              label: $r('app.string.quality_dns_label'),
+              value: this.qualityDns,
+              valueTone: this.qualityIssue ? Tone.Warn : Tone.Neutral
+            })
+            KeyValueRow({ label: $r('app.string.quality_handshake'), value: this.qualityHandshake })
+            KeyValueRow({ label: $r('app.string.quality_routes'), value: `${this.routeCount}` })
+            ActionButton({
+              label: $r('app.string.quality_ask_advisor'),
+              variant: ButtonVariant.Neutral,
+              symbol: Icon.diagnostics,
+              action: (): void => {
+                markHomeReturn()
+                requestAdvisor()
+                this.activeTab = 2
               }
             })
           }
@@ -720,6 +897,7 @@ export struct HomeView {
               variant: ButtonVariant.Primary,
               symbol: Icon.tabSettings,
               action: (): void => {
+                markHomeReturn()
                 requestConnection()
                 this.activeTab = 2
               }

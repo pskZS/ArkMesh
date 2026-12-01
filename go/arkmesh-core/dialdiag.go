@@ -1,3 +1,5 @@
+//go:build linux || openharmony
+
 package main
 
 import (
@@ -79,6 +81,7 @@ func diagnoseDialPath(host, port string) []string {
 	return out
 }
 
+// probeInitB64 提供合法占位 Noise msg1，用于探测 HTTP 升级。
 const probeInitB64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 func rawHTTPHead(ip, sni, port, method, path string, hdr [][2]string) string {
@@ -87,6 +90,7 @@ func rawHTTPHead(ip, sni, port, method, path string, hdr [][2]string) string {
 			ServerName: sni,
 			// controlhttp 就是这么关 HTTP/2 的: 101 升级只在 HTTP/1.1 上有意义
 			NextProtos: []string{},
+			// 探针忽略证书错误以继续观察 HTTP 层。
 			InsecureSkipVerify: true,
 		})
 	if err != nil {
@@ -128,6 +132,7 @@ func rawHTTPHead(ip, sni, port, method, path string, hdr [][2]string) string {
 	return strings.Join(out, " | ")
 }
 
+// probeNoiseUpgrade 对比普通 HTTPS、Noise 与 WebSocket 升级请求。
 func probeNoiseUpgrade(host string) []string {
 	ips, err := net.LookupHost(host)
 	if err != nil || len(ips) == 0 {
@@ -157,6 +162,7 @@ func probeNoiseUpgrade(host string) []string {
 	}
 }
 
+// readHTTPHead 按字节读取响应头，避免缓冲吞掉后续 Noise 数据。
 func readHTTPHead(conn net.Conn) (string, error) {
 	var sb strings.Builder
 	var buf [1]byte
@@ -172,6 +178,7 @@ func readHTTPHead(conn net.Conn) (string, error) {
 	return sb.String(), fmt.Errorf("响应头超过 8KB")
 }
 
+// noiseHandshakeProbe 执行完整 Noise IK 握手，验证控制面协议层。
 func noiseHandshakeProbe(host string) string {
 	keys, err := fetchServerKeys(host)
 	if err != nil {
@@ -231,6 +238,7 @@ func noiseHandshakeProbe(host string) string {
 		ver, keys.PublicKey.ShortString(), flat)
 }
 
+// fetchServerKeys 获取控制面公钥。
 func fetchServerKeys(host string) (*tailcfg.OverTLSPublicKeyResponse, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

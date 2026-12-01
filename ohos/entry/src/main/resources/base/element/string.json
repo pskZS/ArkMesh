@@ -66,11 +66,11 @@
     },
     {
       "name": "set_server",
-      "value": "控制面地址"
+      "value": "服务器地址"
     },
     {
       "name": "set_server_hint",
-      "value": "自建 Headscale 的 HTTPS 地址。"
+      "value": "Headscale 或兼容服务器的地址，通常以 https:// 开头。"
     },
     {
       "name": "set_authkey",
@@ -78,15 +78,15 @@
     },
     {
       "name": "set_authkey_placeholder",
-      "value": "粘贴预认证密钥"
+      "value": "粘贴预授权密钥"
     },
     {
       "name": "set_authkey_hint",
-      "value": "选填。在 Headscale 控制台生成, 注册时用一次; 留空则改走浏览器登录(需服务端支持)。"
+      "value": "选填。在服务器管理页面生成，注册时用一次；留空可尝试浏览器登录（需服务器支持）。"
     },
     {
       "name": "set_connection_desc",
-      "value": "填写你要接入的私有网络, 三项一起保存。"
+      "value": "填写要接入的私有网络信息。"
     },
     {
       "name": "set_device_name",
@@ -94,7 +94,7 @@
     },
     {
       "name": "set_device_hint",
-      "value": "在 Headscale 控制台里显示的名字, 改名后下次连接生效。"
+      "value": "显示在网络中的设备名称，改名后下次连接生效。"
     },
     {
       "name": "set_save",
@@ -106,39 +106,39 @@
     },
     {
       "name": "set_self_test",
-      "value": "本机检测"
+      "value": "连接检测"
     },
     {
       "name": "set_self_test_desc",
-      "value": "依次跑核心自检、接口探测和到服务器的网络检测。网络检测最坏约 1 分钟, 期间界面不会卡住。"
+      "value": "检查本机、网络和服务器是否正常，帮助定位连接失败原因。"
     },
     {
       "name": "set_run_self_test",
-      "value": "运行本机检测"
+      "value": "开始检测"
     },
     {
       "name": "set_control_test",
-      "value": "控制面连通测试"
+      "value": "服务器连接测试"
     },
     {
       "name": "set_control_test_desc",
-      "value": "只让 Go 核心接上控制面, 不建 VPN。用来区分\"控制面连不上\"和\"VPN 建不起来\"。"
+      "value": "检查服务器能否接受连接，不建立 VPN，用于区分服务器问题和隧道问题。"
     },
     {
       "name": "set_run_control_test",
-      "value": "发起控制面测试"
+      "value": "检查服务器连接"
     },
     {
       "name": "set_dns_test",
-      "value": "MagicDNS 解析测试"
+      "value": "内网域名解析测试"
     },
     {
       "name": "set_dns_test_desc",
-      "value": "连接后测试 mesh 主机名能否解析。留空则自动测本机名和一个在线节点, 走的是和浏览器访问同一条路径。"
+      "value": "检查私有网络内的设备名称能否正常解析；留空时自动选择测试目标。"
     },
     {
       "name": "set_dns_needs_tunnel",
-      "value": "这一项要在连接之后测: 隧道没起来时 mesh 名字本来就解析不了。"
+      "value": "连接后才能测试；隧道未建立时无法解析私有网络名称。"
     },
     {
       "name": "set_dns_name",
@@ -170,7 +170,7 @@
     },
     {
       "name": "diag_control",
-      "value": "控制面启动"
+      "value": "正在连接服务器"
     },
     {
       "name": "diag_clear",
@@ -190,7 +190,7 @@
     },
     {
       "name": "about_intro",
-      "value": "ArkMesh 是面向 HarmonyOS 的开源私有组网客户端。它通过 WireGuard 加密隧道与 Noise 控制面协议, 把本机接入你自建的 Headscale(或其他兼容该协议)的网络, 实现设备间点对点互通、MagicDNS 内网解析与出口节点切换。设备注册支持预授权密钥, 也支持在浏览器里完成登录(需服务端允许)。界面支持简体中文与 English。"
+      "value": "ArkMesh 是面向 HarmonyOS 的开源私有组网工具，可让设备加入同一虚拟网络，实现远程互访、内网域名解析和可选的出口节点。支持预授权密钥或浏览器登录，具体取决于服务器配置。"
     },
     {
       "name": "about_quickstart",
@@ -198,7 +198,7 @@
     },
     {
       "name": "about_step1",
-      "value": "在\"连接配置\"里填写控制面地址; 预授权密钥选填, 留空则走浏览器登录"
+      "value": "在\"连接配置\"里填写服务器地址；密钥留空可尝试浏览器登录，需服务器支持"
     },
     {
       "name": "about_step2",
@@ -206,11 +206,43 @@
     },
     {
       "name": "about_step3",
-      "value": "需要换出口 IP 时, 在\"节点\"里选一个出口节点"
+      "value": "可选：需要更换公网出口时，在\"节点\"里选择可用的出口节点"
     },
     {
       "name": "about_version",
       "value": "版本"
+    },
+    {
+      "name": "about_check_update",
+      "value": "检查更新"
+    },
+    {
+      "name": "about_checking_update",
+      "value": "正在检查…"
+    },
+    {
+      "name": "about_update_hint",
+      "value": "通过华为应用市场检查并安装更新。"
+    },
+    {
+      "name": "about_update_latest",
+      "value": "当前已是最新版本"
+    },
+    {
+      "name": "about_update_network_failed",
+      "value": "网络连接失败，请检查网络后重试"
+    },
+    {
+      "name": "about_update_rate_limited",
+      "value": "检查过于频繁，请稍后再试"
+    },
+    {
+      "name": "about_update_failed",
+      "value": "检查更新失败，请稍后重试"
+    },
+    {
+      "name": "about_update_dialog_failed",
+      "value": "无法打开更新窗口，请前往华为应用市场更新"
     },
     {
       "name": "about_protocol",
@@ -218,11 +250,11 @@
     },
     {
       "name": "about_local_only",
-      "value": "配置与密钥仅保存在本机, 不上传至任何第三方服务器。"
+      "value": "设置与密钥保存在本机，连接时发送到你配置的服务器。"
     },
     {
       "name": "about_clear_all",
-      "value": "清除所有数据"
+      "value": "清除设置"
     },
     {
       "name": "home_not_connected",
@@ -234,7 +266,7 @@
     },
     {
       "name": "home_configure_hint",
-      "value": "请先在\"设置\"里填写控制面地址"
+      "value": "请先在\"设置\"里填写服务器地址"
     },
     {
       "name": "home_connecting",
@@ -254,7 +286,7 @@
     },
     {
       "name": "home_releasing",
-      "value": "正在通知后台进程释放隧道"
+      "value": "正在断开连接"
     },
     {
       "name": "home_disconnect_failed",
@@ -278,7 +310,7 @@
     },
     {
       "name": "home_attaching_desc",
-      "value": "设备已在网络上注册完成, 正在把本机流量接进隧道"
+      "value": "设备已加入网络，正在建立连接"
     },
     {
       "name": "home_needs_login",
@@ -314,7 +346,7 @@
     },
     {
       "name": "home_rebuilding_desc",
-      "value": "正在把设备流量接进隧道"
+      "value": "正在建立连接"
     },
     {
       "name": "home_rebuilding_elapsed",
@@ -326,7 +358,7 @@
     },
     {
       "name": "home_starting_desc",
-      "value": "后台进程已就绪, 等待隧道建立"
+      "value": "后台服务已启动，正在建立连接"
     },
     {
       "name": "home_starting_tunnel",
@@ -334,7 +366,11 @@
     },
     {
       "name": "home_starting_tunnel_desc",
-      "value": "正在拉起后台进程"
+      "value": "正在启动连接服务"
+    },
+    {
+      "name": "home_awaiting_consent",
+      "value": "如果系统弹出了 VPN 授权窗口, 请选择允许, 授权后会自动继续"
     },
     {
       "name": "home_unknown",
@@ -362,23 +398,27 @@
     },
     {
       "name": "home_tunnel_stopped_desc",
-      "value": "后台进程 %d 秒没有更新状态也没有心跳, 进程已经不在了; 重新点连接即可恢复"
+      "value": "连接服务 %d 秒无响应，已停止；重新点连接即可恢复"
     },
     {
       "name": "home_status_lagging",
-      "value": "状态刷新已延迟 %1$d 秒(后台进程仍在, pid=%2$d)"
+      "value": "状态刷新已延迟 %1$d 秒（连接服务仍在运行，pid=%2$d）"
     },
     {
       "name": "home_reason_ext_killed",
-      "value": "隧道进程被系统结束"
+      "value": "连接服务被系统结束"
     },
     {
       "name": "home_reason_no_heartbeat",
-      "value": "隧道进程 %d 秒无心跳"
+      "value": "连接服务 %d 秒无响应"
+    },
+    {
+      "name": "home_reason_no_response",
+      "value": "连接服务 %d 秒没有响应"
     },
     {
       "name": "home_no_response",
-      "value": "后台进程 %d 秒内没有响应, 这次没能拉起。请再点一次连接; 若反复如此, 先看诊断里的\"本机检测\""
+      "value": "连接服务 %d 秒内没有响应。请再点一次连接；若反复如此，请先运行连接检测"
     },
     {
       "name": "home_idle_hint",
@@ -387,14 +427,6 @@
     {
       "name": "home_auto_reconnecting",
       "value": "正在自动重连"
-    },
-    {
-      "name": "home_auto_reconnect_desc",
-      "value": "隧道中断了(%1$s), 正在自动重连 第 %2$d/%3$d 次"
-    },
-    {
-      "name": "home_auto_reconnect_failed",
-      "value": "自动重连失败"
     },
     {
       "name": "home_reconnect_exhausted",
@@ -410,7 +442,7 @@
     },
     {
       "name": "home_reconnect_failed_title",
-      "value": "隧道断了, 自动重连也没接上"
+      "value": "连接已断开，自动重连未成功"
     },
     {
       "name": "home_failed_title",
@@ -510,7 +542,7 @@
     },
     {
       "name": "home_no_server_desc",
-      "value": "在\"设置 → 连接配置\"里填写控制面地址即可连接; 预授权密钥是选填的。"
+      "value": "在\"设置 → 连接配置\"里填写服务器地址即可连接；预授权密钥是选填的。"
     },
     {
       "name": "home_go_settings",
@@ -518,7 +550,7 @@
     },
     {
       "name": "home_e2e_on",
-      "value": "端到端加密已启用"
+      "value": "隧道已加密"
     },
     {
       "name": "node_online",
@@ -554,7 +586,7 @@
     },
     {
       "name": "node_path_derp",
-      "value": "DERP 中继 %dms"
+      "value": "中继 %dms"
     },
     {
       "name": "node_path_reachable",
@@ -590,7 +622,7 @@
     },
     {
       "name": "node_exit_closing",
-      "value": "正在取消出口节点, 隧道重连中"
+      "value": "正在关闭出口节点并重连"
     },
     {
       "name": "node_exit_switching",
@@ -630,7 +662,7 @@
     },
     {
       "name": "node_exit_needs_tunnel",
-      "value": "候选列表要连上隧道之后才能拿到, 先回\"概览\"点连接。"
+      "value": "连接网络后才能获取出口节点列表，请先在\"概览\"页连接。"
     },
     {
       "name": "node_peers_title",
@@ -682,11 +714,11 @@
     },
     {
       "name": "set_dns_running_detail",
-      "value": "测试中…(隧道内注入查询, 最多几秒)"
+      "value": "正在测试，通常只需几秒"
     },
     {
       "name": "set_dns_timeout",
-      "value": "等待超时: 后台进程未回传结果(可能已断开)"
+      "value": "等待超时，连接可能已断开，请重试"
     },
     {
       "name": "set_saved_toast",
@@ -702,7 +734,7 @@
     },
     {
       "name": "set_err_ascii",
-      "value": "只接受 ASCII 域名或 IP, 不能包含空格或中文"
+      "value": "请输入有效的域名或 IP 地址，不能包含空格"
     },
     {
       "name": "set_ago_now",
@@ -718,47 +750,47 @@
     },
     {
       "name": "set_net_no_server",
-      "value": "未配置控制面地址: 已跳过网络检测"
+      "value": "未配置服务器地址，已跳过网络检测"
     },
     {
       "name": "set_net_bad_host",
-      "value": "地址格式不对 FAIL: 只接受 ASCII 域名或 IP(如 headscale.example.com)"
+      "value": "地址格式不正确，请输入有效的域名或 IP 地址"
     },
     {
       "name": "set_err_selftest",
-      "value": "ERR 自检异常: %s"
+      "value": "自检失败：%s"
     },
     {
       "name": "set_ctl_need_config",
-      "value": "控制面 FAIL: 请先填写服务器地址和预授权密钥"
+      "value": "请先填写服务器地址"
     },
     {
       "name": "set_ctl_bad_host",
-      "value": "控制面 FAIL: 服务器地址格式不对, 只接受 ASCII 域名或 IP"
+      "value": "服务器地址格式不正确，请输入有效的域名或 IP 地址"
     },
     {
       "name": "set_ctl_started",
-      "value": "控制面 ok: 已请求启动后台进程, 详细结果见日志的 [GoCoreSpike]"
+      "value": "已请求检查服务器连接，请稍候查看结果"
     },
     {
       "name": "set_ctl_start_failed",
-      "value": "控制面 FAIL: 启动后台进程失败 %s"
+      "value": "服务器连接测试失败：%s"
     },
     {
       "name": "set_ctl_start_exception",
-      "value": "控制面 FAIL: 启动后台进程异常 %s"
+      "value": "服务器连接测试失败：%s"
     },
     {
       "name": "set_stage_core",
-      "value": "正在自检 Go 核心"
+      "value": "正在检查应用核心"
     },
     {
       "name": "set_stage_ifprobe",
-      "value": "正在探测网络接口"
+      "value": "正在检查网络连接"
     },
     {
       "name": "set_stage_net",
-      "value": "正在检测到服务器的网络(DNS/TCP/TLS/HTTPS, 最坏约 1 分钟)"
+      "value": "正在检测服务器网络，最多约 1 分钟"
     },
     {
       "name": "diag_tag_core",
@@ -774,11 +806,135 @@
     },
     {
       "name": "diag_tag_control",
-      "value": "[控制面]"
+      "value": "[服务器]"
     },
     {
       "name": "diag_tag_dns",
       "value": "[MagicDNS]"
+    },
+    {
+      "name": "probe_timeout",
+      "value": "检测超时，请稍后重试"
+    },
+    {
+      "name": "probe_call_failed",
+      "value": "检测失败：%s"
+    },
+    {
+      "name": "vpn_stage_register",
+      "value": "注册设备"
+    },
+    {
+      "name": "vpn_stage_rebuild",
+      "value": "建立连接"
+    },
+    {
+      "name": "vpn_stage_fast",
+      "value": "快速连接"
+    },
+    {
+      "name": "tunnel_error_no_server",
+      "value": "请先在设置里填写服务器地址"
+    },
+    {
+      "name": "tunnel_error_invalid_server",
+      "value": "服务器地址格式不对，请填写域名或 IP 地址，例如 headscale.example.com"
+    },
+    {
+      "name": "tunnel_error_start",
+      "value": "启动连接服务失败：%s"
+    },
+    {
+      "name": "tunnel_error_stop",
+      "value": "停止连接服务失败：%s"
+    },
+    {
+      "name": "vpn_error_no_server",
+      "value": "请先填写服务器地址"
+    },
+    {
+      "name": "vpn_error_release_failed",
+      "value": "旧 VPN 通道未能释放，请稍后重试"
+    },
+    {
+      "name": "vpn_error_server_start",
+      "value": "服务器连接失败：%s"
+    },
+    {
+      "name": "vpn_error_tun_mount",
+      "value": "VPN 通道启动失败：%s"
+    },
+    {
+      "name": "vpn_error_tunnel",
+      "value": "连接异常：%s"
+    },
+    {
+      "name": "vpn_error_tunnel_unreleased",
+      "value": "连接异常：%s；旧 VPN 通道未释放"
+    },
+    {
+      "name": "vpn_error_fast",
+      "value": "快速连接失败：%s"
+    },
+    {
+      "name": "vpn_error_status",
+      "value": "状态读取失败：%s"
+    },
+    {
+      "name": "vpn_timeout",
+      "value": "%1$s在 %2$d 秒内没有完成：%3$s"
+    },
+    {
+      "name": "vpn_hint_needs_login",
+      "value": "服务器要求浏览器登录，但登录未在时限内完成；也可以改用有效的预授权密钥"
+    },
+    {
+      "name": "vpn_hint_auth_rejected",
+      "value": "服务器拒绝了预授权密钥，可能已无效、过期或用尽；请在服务器端重新生成"
+    },
+    {
+      "name": "vpn_hint_dns",
+      "value": "无法解析服务器地址，请检查地址拼写和当前网络"
+    },
+    {
+      "name": "vpn_hint_tls",
+      "value": "服务器证书校验失败，请检查证书是否有效且受设备信任"
+    },
+    {
+      "name": "vpn_hint_unreachable",
+      "value": "无法连接服务器，请检查地址、端口和防火墙设置"
+    },
+    {
+      "name": "vpn_hint_wrong_endpoint",
+      "value": "服务器可以访问，但接口路径不正确；请填写 Headscale 或兼容服务器的地址"
+    },
+    {
+      "name": "vpn_hint_exit_node",
+      "value": "连接已建立，但出口节点未生效；请先关闭出口节点重连，再检查服务器是否允许该节点作为出口"
+    },
+    {
+      "name": "vpn_hint_tun",
+      "value": "VPN 通道启动失败，请重新连接；若反复失败，请重启设备后重试"
+    },
+    {
+      "name": "vpn_hint_no_ip",
+      "value": "服务器未分配网络地址，请检查服务器设备数量上限和访问规则"
+    },
+    {
+      "name": "vpn_hint_vpn_create",
+      "value": "系统未批准 VPN 连接，请在系统弹窗中选择允许"
+    },
+    {
+      "name": "vpn_hint_timeout",
+      "value": "注册超时，请检查网络后重试"
+    },
+    {
+      "name": "vpn_error_unknown",
+      "value": "连接失败：%s"
+    },
+    {
+      "name": "vpn_error_unknown_empty",
+      "value": "连接失败，请查看诊断详情"
     },
     {
       "name": "diag_none_toast",
@@ -806,11 +962,11 @@
     },
     {
       "name": "clear_dialog_title",
-      "value": "清除所有数据"
+      "value": "清除设置"
     },
     {
       "name": "clear_dialog_msg",
-      "value": "服务器地址、预授权密钥和出口节点选择都会被清空, 且无法恢复。当前配置数据%s。确定继续?"
+      "value": "将清除服务器地址、密钥、出口节点选择、语言与诊断偏好；本机设备身份和已有日志会保留。无法恢复，继续？当前配置数据%s。"
     },
     {
       "name": "btn_cancel",
@@ -818,11 +974,11 @@
     },
     {
       "name": "btn_clear",
-      "value": "清除"
+      "value": "清除设置"
     },
     {
       "name": "clear_done_toast",
-      "value": "数据已清除"
+      "value": "设置已清除"
     },
     {
       "name": "home_login_waiting",
@@ -850,7 +1006,7 @@
     },
     {
       "name": "set_identity_forget_desc",
-      "value": "节点密钥按控制面分开保存, 换一个网络不会复用上一次的身份。忘记之后下次连接是一台全新设备, 需要重新注册; 服务端上旧的节点记录仍要你自己删除。"
+      "value": "设备身份按网络分开保存，换一个网络不会复用上一次的身份。忘记后下次连接会注册为一台新设备；服务器上的旧记录需要你在服务器端删除。"
     },
     {
       "name": "set_identity_forget_btn",
@@ -867,6 +1023,350 @@
     {
       "name": "set_identity_failed",
       "value": "清除本机身份失败, 请稍后再试"
+    },
+    {
+      "name": "card_disconnected",
+      "value": "未连接"
+    },
+    {
+      "name": "card_connecting",
+      "value": "连接中"
+    },
+    {
+      "name": "card_connected",
+      "value": "已连接"
+    },
+    {
+      "name": "card_error",
+      "value": "故障"
+    },
+    {
+      "name": "card_not_connected",
+      "value": "尚未分配"
+    },
+    {
+      "name": "card_exit_off",
+      "value": "未启用"
+    },
+    {
+      "name": "home_reason_network_changed",
+      "value": "设备网络已恢复或发生切换"
+    },
+    {
+      "name": "home_waiting_network",
+      "value": "当前网络不可用, 网络恢复后会自动重连"
+    },
+    {
+      "name": "home_reconnect_now",
+      "value": "%s, 正在立即恢复连接"
+    },
+    {
+      "name": "home_reconnect_backoff",
+      "value": "%1$s, 将在 %2$d 秒后重试"
+    },
+    {
+      "name": "quality_title",
+      "value": "连接质量"
+    },
+    {
+      "name": "quality_desc",
+      "value": "来自当前连接的实际测试。"
+    },
+    {
+      "name": "quality_issue_hint",
+      "value": "发现可能需要关注的项目, 可让本地诊断解释原因。"
+    },
+    {
+      "name": "quality_path",
+      "value": "传输路径"
+    },
+    {
+      "name": "quality_path_direct",
+      "value": "点对点直连"
+    },
+    {
+      "name": "quality_path_derp",
+      "value": "服务器中继"
+    },
+    {
+      "name": "quality_path_reachable",
+      "value": "隧道可达"
+    },
+    {
+      "name": "quality_pending",
+      "value": "等待探针"
+    },
+    {
+      "name": "quality_latency",
+      "value": "%d ms"
+    },
+    {
+      "name": "quality_latency_label",
+      "value": "节点延迟"
+    },
+    {
+      "name": "quality_not_tested",
+      "value": "尚未测试"
+    },
+    {
+      "name": "quality_dns_ok",
+      "value": "解析正常"
+    },
+    {
+      "name": "quality_dns_issue",
+      "value": "需要检查"
+    },
+    {
+      "name": "quality_dns_label",
+      "value": "MagicDNS"
+    },
+    {
+      "name": "quality_handshake",
+      "value": "最近节点握手"
+    },
+    {
+      "name": "quality_handshake_age",
+      "value": "%d 秒前"
+    },
+    {
+      "name": "quality_routes",
+      "value": "子网路由"
+    },
+    {
+      "name": "quality_ask_advisor",
+      "value": "分析连接质量"
+    },
+    {
+      "name": "profile_title",
+      "value": "连接场景"
+    },
+    {
+      "name": "profile_desc",
+      "value": "选择连接方式，路由变化在下次连接时生效。"
+    },
+    {
+      "name": "profile_intranet",
+      "value": "只访问内网"
+    },
+    {
+      "name": "profile_intranet_selected",
+      "value": "只访问内网 · 已选"
+    },
+    {
+      "name": "profile_privacy",
+      "value": "使用出口节点"
+    },
+    {
+      "name": "profile_privacy_selected",
+      "value": "使用出口节点 · 已选"
+    },
+    {
+      "name": "profile_low_data",
+      "value": "减少后台探测"
+    },
+    {
+      "name": "profile_low_data_selected",
+      "value": "减少后台探测 · 已选"
+    },
+    {
+      "name": "profile_need_exit",
+      "value": "请先在节点页选择一个出口节点"
+    },
+    {
+      "name": "profile_applied",
+      "value": "连接方式已应用，下次连接生效"
+    },
+    {
+      "name": "advisor_title",
+      "value": "连接诊断"
+    },
+    {
+      "name": "advisor_desc",
+      "value": "只分析本机脱敏状态, 不上传日志、密钥或节点信息。"
+    },
+    {
+      "name": "advisor_entry",
+      "value": "解释慢、断连与出口选择"
+    },
+    {
+      "name": "advisor_speed",
+      "value": "为什么连接或网速慢?"
+    },
+    {
+      "name": "advisor_failure",
+      "value": "为什么连不上?"
+    },
+    {
+      "name": "advisor_exit",
+      "value": "当前出口与路由怎么选?"
+    },
+    {
+      "name": "advisor_no_status",
+      "value": "还没有可分析的状态。先连接一次, 或运行本机检测后再来。"
+    },
+    {
+      "name": "advisor_not_connected",
+      "value": "当前隧道未就绪, 先查看首页的连接阶段与失败原因。"
+    },
+    {
+      "name": "advisor_failure_none",
+      "value": "当前没有连接故障。若刚才断过, 可查看诊断页的事件流水。"
+    },
+    {
+      "name": "advisor_failure_auth",
+      "value": "服务器没有接受当前登录方式。请重新完成浏览器登录, 或更换有效的预授权密钥。"
+    },
+    {
+      "name": "advisor_failure_network",
+      "value": "无法正常连接服务器。请核对服务器地址、协议和端口，并检查证书是否有效。"
+    },
+    {
+      "name": "advisor_failure_tunnel",
+      "value": "服务器已有响应，但 VPN 隧道或出口设置未生效。请关闭出口节点后重连，并检查服务器是否允许该节点作为出口。"
+    },
+    {
+      "name": "advisor_failure_unknown",
+      "value": "现有状态不足以确定原因, 请运行诊断并查看原始错误。"
+    },
+    {
+      "name": "advisor_speed_dns",
+      "value": "隧道已连接，但内网域名解析异常。可先使用节点 IP 测试，再检查服务器的 DNS 设置。"
+    },
+    {
+      "name": "advisor_speed_health",
+      "value": "连接报告了异常，请优先处理下面列出的提示，再重新测试。"
+    },
+    {
+      "name": "advisor_speed_derp",
+      "value": "当前通过服务器中继连接，延迟约 %d ms。中继可能增加延迟；检查两端网络和防火墙后，可能恢复直连。"
+    },
+    {
+      "name": "advisor_speed_direct",
+      "value": "当前是点对点直连, 延迟约 %d ms, 路径正常。若仍慢, 请检查物理网络或对端负载。"
+    },
+    {
+      "name": "advisor_speed_latency",
+      "value": "路径可用, 但延迟约 %d ms。优先换更近的出口节点或检查底层网络。"
+    },
+    {
+      "name": "advisor_speed_reachable",
+      "value": "节点可达，延迟约 %d ms；暂时无法判断是直连还是中继。"
+    },
+    {
+      "name": "advisor_speed_unknown",
+      "value": "测试结果不足。请等待自动检测完成，或手动运行延迟与域名解析测试。"
+    },
+    {
+      "name": "advisor_exit_off",
+      "value": "当前未使用出口节点, 只访问私有网络更合适; 已下发 %d 条子网路由。"
+    },
+    {
+      "name": "advisor_exit_on",
+      "value": "当前全流量经过 %1$s, 另有 %2$d 条子网路由。需要公网直连时可取消出口节点。"
+    },
+    {
+      "name": "unsaved_title",
+      "value": "放弃未保存的修改?"
+    },
+    {
+      "name": "unsaved_message",
+      "value": "返回后, 本次修改不会写入配置。"
+    },
+    {
+      "name": "unsaved_discard",
+      "value": "放弃修改"
+    },
+    {
+      "name": "a11y_status_ok",
+      "value": "正常"
+    },
+    {
+      "name": "a11y_status_warn",
+      "value": "注意"
+    },
+    {
+      "name": "a11y_status_danger",
+      "value": "异常"
+    },
+    {
+      "name": "a11y_status_inactive",
+      "value": "未激活"
+    },
+    {
+      "name": "a11y_hide_password",
+      "value": "隐藏密码"
+    },
+    {
+      "name": "a11y_show_password",
+      "value": "显示密码"
+    },
+    {
+      "name": "diag_issue_count",
+      "value": "%d 项异常"
+    },
+    {
+      "name": "diag_pass_count",
+      "value": "通过 %d 项"
+    },
+    {
+      "name": "diag_hide_pass",
+      "value": "收起通过项"
+    },
+    {
+      "name": "diag_show_pass",
+      "value": "查看通过的 %d 项"
+    },
+    {
+      "name": "node_copy_address",
+      "value": "复制节点地址"
+    },
+    {
+      "name": "quality_session",
+      "value": "本次流量"
+    },
+    {
+      "name": "card_download",
+      "value": "下载"
+    },
+    {
+      "name": "card_upload",
+      "value": "上传"
+    },
+    {
+      "name": "card_session",
+      "value": "本次 %s"
+    },
+    {
+      "name": "card_control_name",
+      "value": "ArkMesh 控制"
+    },
+    {
+      "name": "card_control_desc",
+      "value": "查看实时流量并快速控制连接与出口节点"
+    },
+    {
+      "name": "card_direct",
+      "value": "不用出口"
+    },
+    {
+      "name": "card_choose_exit",
+      "value": "选择出口节点"
+    },
+    {
+      "name": "card_exit_list_hide",
+      "value": "收起出口列表"
+    },
+    {
+      "name": "card_working",
+      "value": "处理中…"
+    },
+    {
+      "name": "card_download_speed",
+      "value": "下载 %s"
+    },
+    {
+      "name": "card_upload_speed",
+      "value": "上传 %s"
     }
   ]
 }

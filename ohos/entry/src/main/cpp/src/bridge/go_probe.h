@@ -5,33 +5,7 @@
 
 namespace gobridge {
 
-napi_value Probe(napi_env env, napi_callback_info info);
-
-napi_value StartTicker(napi_env env, napi_callback_info info);
-
-napi_value Ticks(napi_env env, napi_callback_info info);
-
-napi_value TlsProbe(napi_env env, napi_callback_info info);
-
-
-napi_value UdpStart(napi_env env, napi_callback_info info);
-
-napi_value UdpStats(napi_env env, napi_callback_info info);
-
-napi_value UdpSendTo(napi_env env, napi_callback_info info);
-
-napi_value DnsLookup(napi_env env, napi_callback_info info);
-
-napi_value TunStart(napi_env env, napi_callback_info info);
-
-napi_value TunWrite(napi_env env, napi_callback_info info);
-
-napi_value TunStats(napi_env env, napi_callback_info info);
-
-napi_value TunCapture(napi_env env, napi_callback_info info);
-
-napi_value TunBuildUdp(napi_env env, napi_callback_info info);
-
+// ==== ArkMesh Go 核心 (libarkmesh_core.so) ====
 
 // 独立 dlopen libarkmesh_core.so 并跑一遍密码学/协议自检。
 // 异步返回 Promise<string>, 探针跑在 NAPI worker 线程, 不阻塞 UI
@@ -45,7 +19,12 @@ napi_value CoreNetCheck(napi_env env, napi_callback_info info);
 // 异步返回 Promise<string>, 探针跑在 NAPI worker 线程, 不阻塞 UI
 napi_value CoreIfProbe(napi_env env, napi_callback_info info);
 
+// (controlURL, authKey, hostname, stateDir, exitNode) 在后台启动 tsnet 接入控制面; 返回空串表示已启动
 napi_value CoreControlUp(napi_env env, napi_callback_info info);
+
+// (controlURL, authKey, hostname, stateDir, exitNode, fd, mtu) 首次 Up 前直接挂入预建 VPN TUN;
+// 返回空串表示后台 Up 已受理, 状态仍通过 CoreControlStatus 查询
+napi_value CoreControlUpWithTun(napi_env env, napi_callback_info info);
 
 // 返回 JSON: {state, backendState, nodeIPs, dnsName, peers, peersOnline, health, error, elapsedMs, logs}
 napi_value CoreControlStatus(napi_env env, napi_callback_info info);

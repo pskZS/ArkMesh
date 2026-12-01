@@ -4,14 +4,17 @@ import {
   GoCoreStatus,
   GoPeer,
   GoPing,
-  ExitNodeOption
+  ExitNodeOption,
+  SNAPSHOT_STALE_MS
 } from '../core/TunnelStatusStore'
 import { TunnelControl } from '../core/TunnelControl'
+import { storageUtils } from '../core/StorageUtils'
 import { textOf, tr } from '../common/Locale'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { Card, SectionHead, InlineAction, StatusDot, EmptyState } from '../common/Components'
 import { Palette, Type, Space, Radius, Size, Icon, Tone, toneColor } from '../common/Theme'
 import { copyText } from '../common/Clipboard'
+import { curves } from '@kit.ArkUI'
 
 const BUSY_TIMEOUT_MS = 120000
 
@@ -21,11 +24,46 @@ interface MergedPeer {
   ips: string[]
 }
 
+class PeerDataSource implements IDataSource {
+  private values: MergedPeer[] = []
+  private listeners: DataChangeListener[] = []
+
+  totalCount(): number {
+    return this.values.length
+  }
+
+  getData(index: number): MergedPeer {
+    return this.values[index]
+  }
+
+  registerDataChangeListener(listener: DataChangeListener): void {
+    if (this.listeners.indexOf(listener) < 0) {
+      this.listeners.push(listener)
+    }
+  }
+
+  unregisterDataChangeListener(listener: DataChangeListener): void {
+    const index = this.listeners.indexOf(listener)
+    if (index >= 0) {
+      this.listeners.splice(index, 1)
+    }
+  }
+
+  setData(values: MergedPeer[]): void {
+    this.values = values
+    for (const listener of this.listeners) {
+      listener.onDataReloaded()
+    }
+  }
+}
+
 @Component
 struct ExitRow {
   @Prop title: ResourceStr = ''
   @Prop subtitle: ResourceStr = ''
   @Prop selected: boolean = false
+  @Prop disabled: boolean = false
+  @Prop loading: boolean = false
   onSelect: () => void = () => {
   }
 
@@ -45,7 +83,12 @@ struct ExitRow {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
-      if (this.selected) {
+      if (this.loading) {
+        LoadingProgress()
+          .width(Size.iconAction)
+          .height(Size.iconAction)
+          .color(Palette.accentIcon)
+      } else if (this.selected) {
         SymbolGlyph(Icon.pass)
           .fontSize(Size.iconAction)
           .fontColor([Palette.accentIcon])
@@ -58,8 +101,13 @@ struct ExitRow {
     .border({ width: 1, color: this.selected ? Palette.accent : Palette.divider })
     .constraintSize({ minHeight: Size.touchTarget })
     .alignItems(VerticalAlign.Center)
+    .enabled(!this.disabled)
     .accessibilityText(`${this.title} ${tr(this.selected ? $r('app.string.node_selected') : $r('app.string.node_unselected'))}`)
-    .onClick(() => this.onSelect())
+    .onClick(() => {
+      if (!this.disabled) {
+        this.onSelect()
+      }
+    })
   }
 }
 
@@ -69,58 +117,92 @@ struct PeerRow {
   @Prop online: boolean = false
   @Prop address: string = ''
   @Prop path: ResourceStr = ''
+  @Prop expanded: boolean = false
   onCopy: () => void = () => {
+  }
+  onExpand: () => void = () => {
   }
 
   build() {
-    Row({ space: Space.md }) {
-      StatusDot({ tone: this.online ? Tone.Ok : Tone.Neutral })
-      Column({ space: Space.xxs }) {
-        Text(this.name)
-          .fontSize(Type.body)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Palette.textPrimary)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (this.address !== '') {
-          Text(this.address)
-            .fontSize(Type.micro)
-            .fontColor(Palette.textTertiary)
-            .lineHeight(Type.microLine)
+    Column({ space: Space.sm }) {
+      Row({ space: Space.md }) {
+        StatusDot({ tone: this.online ? Tone.Ok : Tone.Neutral })
+        Column({ space: Space.xxs }) {
+          if (this.expanded) {
+            Text(this.name)
+              .fontSize(Type.body)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Palette.textPrimary)
+              .width('100%')
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .geometryTransition(`peer-title-${this.name}`)
+          } else {
+            Text(this.name)
+              .fontSize(Type.body)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Palette.textPrimary)
+              .width('100%')
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .geometryTransition(`peer-title-${this.name}`)
+          }
+          if (this.address !== '') {
+            Text(this.address)
+              .fontSize(Type.micro)
+              .fontColor(Palette.textTertiary)
+              .lineHeight(Type.microLine)
+          }
         }
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-
-      Column({ space: Space.xxs }) {
-        Text(this.online ? $r('app.string.node_online') : $r('app.string.node_offline'))
-          .fontSize(Type.caption)
-          .fontColor(toneColor(this.online ? Tone.Ok : Tone.Neutral))
-        if (this.path !== '') {
-          Text(this.path)
-            .fontSize(Type.micro)
-            .fontColor(Palette.textTertiary)
-            .lineHeight(Type.microLine)
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Column({ space: Space.xxs }) {
+          Text(this.online ? $r('app.string.node_online') : $r('app.string.node_offline'))
+            .fontSize(Type.caption)
+            .fontColor(toneColor(this.online ? Tone.Ok : Tone.Neutral))
+          if (this.path !== '') {
+            Text(this.path)
+              .fontSize(Type.micro)
+              .fontColor(Palette.textTertiary)
+              .lineHeight(Type.microLine)
+          }
         }
+        .alignItems(HorizontalAlign.End)
+        SymbolGlyph(Icon.chevron)
+          .fontSize(Size.iconInline)
+          .fontColor([Palette.iconTertiary])
+          .rotate({ angle: this.expanded ? 90 : 0 })
       }
-      .alignItems(HorizontalAlign.End)
-      SymbolGlyph(Icon.copy)
-        .fontSize(Size.iconInline)
-        .fontColor([Palette.iconTertiary])
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      if (this.expanded) {
+        Row({ space: Space.xs }) {
+          SymbolGlyph(Icon.copy)
+            .fontSize(Size.iconInline)
+            .fontColor([Palette.accentIcon])
+          Text($r('app.string.node_copy_address'))
+            .fontSize(Type.caption)
+            .fontColor(Palette.accentText)
+        }
+        .constraintSize({ minHeight: Size.touchTarget })
+        .alignItems(VerticalAlign.Center)
+        .transition(TransitionEffect.OPACITY)
+        .onClick(() => this.onCopy())
+      }
     }
     .width('100%')
     .padding(Space.md)
     .backgroundColor(Palette.field)
     .borderRadius(Radius.md)
     .constraintSize({ minHeight: Size.touchTarget })
-    .alignItems(VerticalAlign.Center)
     .accessibilityText(`${this.name} ${tr(this.online ? $r('app.string.node_online') : $r('app.string.node_offline'))} ${this.address} ${this.path}`)
-    .onClick(() => this.onCopy())
+    .onClick(() => this.onExpand())
   }
 }
 
 @Component
 export struct NodesView {
+  // 页面可见时刷新快照。
   @Prop @Watch('onTabVisible') tabVisible: boolean = false
   @State peers: GoPeer[] = []
   @State pathPings: GoPing[] = []
@@ -131,10 +213,16 @@ export struct NodesView {
   @State chosenName: string = ''
   @State busy: boolean = false
   @State searchQuery: string = ''
+  @State peerRows: MergedPeer[] = []
+  @State visiblePeers: MergedPeer[] = []
+  @State expandedPeer: string = ''
+  @StorageProp('arkmeshReduceMotion') reduceMotion: boolean = false
+  private peerSource: PeerDataSource = new PeerDataSource()
   @State dataAgeSec: number = 0
   private pollTimerId: number = -1
   private busyTimerId: number = -1
   private busyDeadline: number = 0
+  // 先观察到非 up 状态，再等待本次重连完成。
   private busySawRestart: boolean = false
   private lastCoreState: string = ''
   private lastCoreError: string = ''
@@ -173,7 +261,7 @@ export struct NodesView {
     }
     this.pollTimerId = setInterval(() => {
       this.refresh()
-    }, 2000)
+    }, storageUtils.getBoolean('lowDataMode', false) ? 6000 : 2000)
   }
 
   private stopPoll(): void {
@@ -207,12 +295,14 @@ export struct NodesView {
       return
     }
     const snap: TunnelSnapshot | null = store.read()
-    if (snap === null) {
+    if (snap === null || Date.now() - snap.updatedAt > SNAPSHOT_STALE_MS) {
       this.lastCoreState = ''
       this.lastCoreError = ''
       this.tunnelUp = false
       this.dataAgeSec = 0
       this.peers = []
+      this.peerRows = []
+      this.updateVisiblePeers()
       this.pathPings = []
       this.exitOptions = []
       this.activeExit = ''
@@ -220,10 +310,13 @@ export struct NodesView {
     }
     this.lastCoreState = snap.core.state
     this.lastCoreError = snap.core.error !== undefined ? snap.core.error : ''
+    // 新鲜度按快照写入时间计算。
     this.dataAgeSec = Math.round((Date.now() - snap.updatedAt) / 1000)
     if (snap.core.state !== 'up') {
       this.tunnelUp = false
       this.peers = []
+      this.peerRows = []
+      this.updateVisiblePeers()
       this.pathPings = []
       this.exitOptions = []
       this.activeExit = ''
@@ -235,6 +328,7 @@ export struct NodesView {
     this.pathPings = core.pathPings !== undefined ? core.pathPings : []
     this.exitOptions = core.exitNodes !== undefined ? core.exitNodes : []
     this.activeExit = core.exitNode !== undefined ? core.exitNode : ''
+    this.rebuildPeerRows()
     if (fromUser) {
       this.toast(this.peers.length > 0
         ? $r('app.string.node_updated_count', this.peers.length)
@@ -242,6 +336,7 @@ export struct NodesView {
     }
   }
 
+  // via: "direct <端点>"、"derp <区域码>" 或空。
   private pathText(m: MergedPeer): ResourceStr {
     for (const g of this.pathPings) {
       if (m.ips.indexOf(g.target) < 0) {
@@ -262,20 +357,13 @@ export struct NodesView {
     return ''
   }
 
-  private mergedPeers(): MergedPeer[] {
-    const out: MergedPeer[] = []
+  private rebuildPeerRows(): void {
+    const byName = new Map<string, MergedPeer>()
     for (const p of this.peers) {
       const key: string = (p.name !== undefined && p.name !== '') ? p.name : p.ip
-      let hit: MergedPeer | null = null
-      for (const m of out) {
-        if (m.name === key) {
-          hit = m
-          break
-        }
-      }
-      if (hit === null) {
-        const m: MergedPeer = { name: key, online: p.online, ips: [p.ip] }
-        out.push(m)
+      const hit = byName.get(key)
+      if (hit === undefined) {
+        byName.set(key, { name: key, online: p.online, ips: [p.ip] })
       } else {
         if (hit.ips.indexOf(p.ip) < 0) {
           hit.ips.push(p.ip)
@@ -283,26 +371,32 @@ export struct NodesView {
         hit.online = hit.online || p.online
       }
     }
-    for (const m of out) {
-      m.ips.sort((a: string, b: string): number =>
+    const rows = Array.from(byName.values())
+    for (const row of rows) {
+      row.ips.sort((a: string, b: string): number =>
         (a.indexOf(':') >= 0 ? 1 : 0) - (b.indexOf(':') >= 0 ? 1 : 0))
     }
-    return out
+    rows.sort((a: MergedPeer, b: MergedPeer): number => {
+      if (a.online !== b.online) {
+        return a.online ? -1 : 1
+      }
+      return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0)
+    })
+    this.peerRows = rows
+    this.updateVisiblePeers()
   }
 
-  private filteredPeers(): MergedPeer[] {
-    const all: MergedPeer[] = this.mergedPeers()
+  private updateVisiblePeers(): void {
     const q = this.searchQuery.trim().toLowerCase()
-    if (q === '') {
-      return all
-    }
-    return all.filter((m: MergedPeer): boolean =>
+    const visible = q === '' ? this.peerRows.slice() : this.peerRows.filter((m: MergedPeer): boolean =>
       m.name.toLowerCase().indexOf(q) >= 0 || m.ips.join(' ').toLowerCase().indexOf(q) >= 0)
+    this.visiblePeers = visible
+    this.peerSource.setData(visible)
   }
 
   private onlineCount(): number {
     let n = 0
-    for (const m of this.mergedPeers()) {
+    for (const m of this.peerRows) {
       if (m.online) {
         n++
       }
@@ -310,6 +404,7 @@ export struct NodesView {
     return n
   }
 
+  // 切换出口节点后持续轮询，直到 up/failed 或超时。
   private startBusyPoll() {
     this.stopBusyPoll()
     this.busyTimerId = setInterval(() => {
@@ -317,6 +412,7 @@ export struct NodesView {
     }, 3000)
   }
 
+  // start() 仅表示扩展已启动，需继续轮询后端状态。
   private busyTick() {
     this.refresh()
     const st = this.lastCoreState
@@ -358,6 +454,8 @@ export struct NodesView {
       return
     }
     TunnelControl.setExitNode(ip, name)
+    storageUtils.setString('profileMode', ip === '' ? 'intranet' : 'privacy')
+    storageUtils.flush()
     this.chosenIP = ip
     this.chosenName = name
 
@@ -383,6 +481,15 @@ export struct NodesView {
         this.finishBusy($r('app.string.node_restart_failed', e.message))
         console.error('[Nodes] 重启隧道失败: ' + e.message)
       })
+  }
+
+  private togglePeer(name: string): void {
+    this.getUIContext().animateTo({
+      duration: this.reduceMotion ? 0 : 260,
+      curve: curves.responsiveSpringMotion()
+    }, () => {
+      this.expandedPeer = this.expandedPeer === name ? '' : name
+    })
   }
 
   private copyPeer(m: MergedPeer): void {
@@ -462,6 +569,8 @@ export struct NodesView {
             title: $r('app.string.node_exit_none'),
             subtitle: $r('app.string.node_exit_none_sub'),
             selected: this.chosenIP === '',
+            disabled: this.busy,
+            loading: this.busy && this.chosenIP === '',
             onSelect: (): void => this.chooseExit('', '')
           })
 
@@ -477,6 +586,8 @@ export struct NodesView {
               title: o.name !== undefined && o.name !== '' ? o.name : o.ip,
               subtitle: o.ip,
               selected: this.chosenIP === o.ip,
+              disabled: this.busy,
+              loading: this.busy && this.chosenIP === o.ip,
               onSelect: (): void => this.chooseExit(o.ip, o.name !== undefined ? o.name : '')
             })
           }, (o: ExitNodeOption) => o.ip)
@@ -500,7 +611,7 @@ export struct NodesView {
         Card() {
           SectionHead({
             title: $r('app.string.node_peers_title'),
-            desc: this.tunnelUp ? $r('app.string.node_peers_count', this.onlineCount(), this.mergedPeers().length)
+            desc: this.tunnelUp ? $r('app.string.node_peers_count', this.onlineCount(), this.peerRows.length)
               : $r('app.string.home_not_connected')
           })
 
@@ -520,9 +631,10 @@ export struct NodesView {
               .placeholderColor(Palette.textQuaternary)
               .onChange((value: string) => {
                 this.searchQuery = value
+                this.updateVisiblePeers()
               })
 
-            if (this.filteredPeers().length === 0) {
+            if (this.visiblePeers.length === 0) {
               EmptyState({
                 title: this.searchQuery.trim() === '' ? $r('app.string.node_none') : $r('app.string.node_no_match'),
                 desc: this.searchQuery.trim() === ''
@@ -531,15 +643,25 @@ export struct NodesView {
                 symbol: Icon.search
               })
             } else {
-              ForEach(this.filteredPeers(), (m: MergedPeer) => {
-                PeerRow({
-                  name: m.name,
-                  online: m.online,
-                  address: m.ips.join('  ·  '),
-                  path: this.pathText(m),
-                  onCopy: (): void => this.copyPeer(m)
-                })
-              }, (m: MergedPeer) => m.name)
+              List({ space: Space.sm }) {
+                LazyForEach(this.peerSource, (m: MergedPeer) => {
+                  ListItem() {
+                    PeerRow({
+                      name: m.name,
+                      online: m.online,
+                      address: m.ips.join('  ·  '),
+                      path: this.pathText(m),
+                      expanded: this.expandedPeer === m.name,
+                      onCopy: (): void => this.copyPeer(m),
+                      onExpand: (): void => this.togglePeer(m.name)
+                    })
+                  }
+                }, (m: MergedPeer) => m.name)
+              }
+              .width('100%')
+              .height(Math.min(420, Math.max(84, this.visiblePeers.length * 84)))
+              .scrollBar(BarState.Off)
+              .edgeEffect(EdgeEffect.Spring)
             }
           }
         }

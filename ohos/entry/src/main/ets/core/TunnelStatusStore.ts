@@ -1,58 +1,14 @@
-//
+// VPN 扩展进程与 UI 进程之间的文件状态通道。
 import { fileIo } from '@kit.CoreFileKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { process } from '@kit.ArkTS'
+import { GoCoreStatus as GeneratedGoCoreStatus } from './GoStatusContract'
 
+export { GoPeer, GoPing, ExitNodeOption } from './GoStatusContract'
 
-export interface GoPeer {
-  ip: string
-  name?: string
-  online: boolean
-}
-
-export interface GoPing {
-  target: string
-  type: string
-  ok: boolean
-  latencyMs: number
-  nodeName?: string
-  via?: string
-  error?: string
-}
-
-export interface ExitNodeOption {
-  ip: string
-  name?: string
-  online: boolean
-  active: boolean
-}
-
-export interface GoCoreStatus {
-  state: string
-  backendState?: string
-  nodeIPs?: string[]
-  hostName?: string
-  dnsName?: string
-  magicDNSSuffix?: string
-  peers?: number
-  peersOnline?: number
-  peerList?: GoPeer[]
-  exitNodeWant?: string
-  exitNode?: string
-  exitNodes?: ExitNodeOption[]
-  tunFd?: number
-  tunStats?: string
-  pingBusy?: boolean
-  pings?: GoPing[]
-  pathPings?: GoPing[]
+export interface GoCoreStatus extends GeneratedGoCoreStatus {
   dnsProbe?: string
   dnsProbeSeq?: number
-  error?: string
-  failKind?: string
-  authUrl?: string
-  health?: string[]
-  logs?: string[]
-  elapsedMs?: number
 }
 
 // UI -> 扩展进程的 MagicDNS 探针请求。name 为空表示让 Go 自动挑目标。
@@ -62,19 +18,37 @@ export interface DnsProbeRequest {
 }
 
 // 扩展进程写、UI 进程读的一行快照。
+export function emptyCoreStatus(state: string): GoCoreStatus {
+  return {
+    state: state, peers: 0, peersOnline: 0, tunFd: -1, pingBusy: false, elapsedMs: 0,
+    uploadBytes: 0, downloadBytes: 0, uploadBps: 0, downloadBps: 0
+  }
+}
+
 export interface TunnelSnapshot {
   updatedAt: number
   core: GoCoreStatus
 }
 
-const STATUS_FILE = 'arkmesh_status.json'
+export interface TunnelProfile {
+  key: string
+  nodeIPs: string[]
+  magicDNSSuffix: string
+  routes: string[]
+  savedAt: number
+}
 
+const STATUS_FILE = 'arkmesh_status.json'
+const PROFILE_FILE = 'arkmesh_profile.json'
+const FORM_IDS_FILE = 'arkmesh_forms.json'
+
+// MagicDNS 探针请求文件。
 const DNS_PROBE_REQ_FILE = 'arkmesh_dnsprobe_req.json'
 
+// 状态快照过期阈值。
 export const SNAPSHOT_STALE_MS = 8000
 
-//
-//
+// 与状态快照独立写入的进程心跳。
 export interface TunnelHeart {
   at: number
   pid: number
@@ -100,10 +74,6 @@ export class TunnelStatusStore {
     return `${this.dir}/${STATUS_FILE}`
   }
 
-  private tmpPathOf(): string {
-    return `${this.dir}/${STATUS_FILE}.tmp`
-  }
-
   private reqPathOf(): string {
     return `${this.dir}/${DNS_PROBE_REQ_FILE}`
   }
@@ -114,24 +84,25 @@ export class TunnelStatusStore {
   }
 
   writeStopped(): void {
-    const stopped: GoCoreStatus = { state: 'stopped' }
+    const stopped: GoCoreStatus = emptyCoreStatus('stopped')
     const snap: TunnelSnapshot = { updatedAt: Date.now(), core: stopped }
     this.writeRaw(JSON.stringify(snap))
   }
 
-  private writeRaw(text: string): void {
+  private writeAtomic(path: string, text: string, label: string): void {
     let fd = -1
+    const tmp = `${path}.tmp`
     try {
-      const f = fileIo.openSync(this.tmpPathOf(),
+      const f = fileIo.openSync(tmp,
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
       fd = f.fd
       fileIo.writeSync(fd, text)
       fileIo.closeSync(fd)
       fd = -1
-      fileIo.renameSync(this.tmpPathOf(), this.pathOf())
+      fileIo.renameSync(tmp, path)
     } catch (err) {
       const e = err as BusinessError
-      console.error(`[TunnelStatus] 写状态文件失败: ${e.message}`)
+      console.error(`[TunnelStatus] 写${label}失败: ${e.message}`)
       if (fd >= 0) {
         try {
           fileIo.closeSync(fd)
@@ -143,6 +114,10 @@ export class TunnelStatusStore {
     }
   }
 
+  private writeRaw(text: string): void {
+    this.writeAtomic(this.pathOf(), text, '状态文件')
+  }
+
   read(): TunnelSnapshot | null {
     try {
       if (!fileIo.accessSync(this.pathOf())) {
@@ -152,12 +127,99 @@ export class TunnelStatusStore {
       if (text === '') {
         return null
       }
-      return JSON.parse(text) as TunnelSnapshot
+      const snap = JSON.parse(text) as TunnelSnapshot
+      if (!Number.isFinite(snap.updatedAt) || snap.core === null || typeof snap.core.state !== 'string') {
+        return null
+      }
+      return snap
     } catch (err) {
       const e = err as BusinessError
       console.warn(`[TunnelStatus] 读状态文件失败: ${e.message}`)
       return null
     }
+  }
+
+  private profilePathOf(): string {
+    return `${this.dir}/${PROFILE_FILE}`
+  }
+
+  readProfile(key: string): TunnelProfile | null {
+    try {
+      if (!fileIo.accessSync(this.profilePathOf())) {
+        return null
+      }
+      const profile = JSON.parse(fileIo.readTextSync(this.profilePathOf())) as TunnelProfile
+      if (profile.key !== key || !Array.isArray(profile.nodeIPs) || profile.nodeIPs.length === 0
+        || !Number.isFinite(profile.savedAt)) {
+        return null
+      }
+      for (const ip of profile.nodeIPs) {
+        if (typeof ip !== 'string' || ip === '') {
+          return null
+        }
+      }
+      if (!Array.isArray(profile.routes)) {
+        profile.routes = []
+      }
+      return profile
+    } catch (err) {
+      return null
+    }
+  }
+
+  writeProfile(key: string, core: GoCoreStatus): void {
+    const ips = core.nodeIPs !== undefined ? core.nodeIPs : []
+    if (ips.length === 0) {
+      return
+    }
+    const profile: TunnelProfile = {
+      key: key,
+      nodeIPs: ips,
+      magicDNSSuffix: core.magicDNSSuffix !== undefined ? core.magicDNSSuffix : '',
+      routes: core.routes !== undefined ? core.routes : [],
+      savedAt: Date.now()
+    }
+    this.writeAtomic(this.profilePathOf(), JSON.stringify(profile), '快速连接配置')
+  }
+
+  clearProfile(): void {
+    try {
+      if (fileIo.accessSync(this.profilePathOf())) {
+        fileIo.unlinkSync(this.profilePathOf())
+      }
+    } catch (err) {
+      const e = err as BusinessError
+      console.warn(`[TunnelStatus] 清除快速连接配置失败: ${e.message}`)
+    }
+  }
+
+  private formIdsPathOf(): string {
+    return `${this.dir}/${FORM_IDS_FILE}`
+  }
+
+  readFormIds(): string[] {
+    try {
+      if (!fileIo.accessSync(this.formIdsPathOf())) {
+        return []
+      }
+      const ids = JSON.parse(fileIo.readTextSync(this.formIdsPathOf())) as string[]
+      return Array.isArray(ids) ? ids : []
+    } catch (err) {
+      return []
+    }
+  }
+
+  addFormId(formId: string): void {
+    const ids = this.readFormIds()
+    if (formId !== '' && ids.indexOf(formId) < 0) {
+      ids.push(formId)
+      this.writeAtomic(this.formIdsPathOf(), JSON.stringify(ids), '卡片列表')
+    }
+  }
+
+  removeFormId(formId: string): void {
+    const ids = this.readFormIds().filter((id: string): boolean => id !== formId)
+    this.writeAtomic(this.formIdsPathOf(), JSON.stringify(ids), '卡片列表')
   }
 
   private heartPathOf(): string {
@@ -171,17 +233,10 @@ export class TunnelStatusStore {
   // 扩展侧心跳: 不查 Go、不碰状态, 只证明进程还活着。
   writeHeart(state: string): void {
     const heart: TunnelHeart = { at: Date.now(), pid: process.pid, state: state }
-    try {
-      const f = fileIo.openSync(this.heartPathOf(),
-        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
-      fileIo.writeSync(f.fd, JSON.stringify(heart))
-      fileIo.closeSync(f.fd)
-    } catch (err) {
-      const e = err as BusinessError
-      console.warn(`[TunnelStatus] 写心跳失败: ${e.message}`)
-    }
+    this.writeAtomic(this.heartPathOf(), JSON.stringify(heart), '心跳')
   }
 
+  // 读取心跳，失败时返回 null。
   readHeart(): TunnelHeart | null {
     try {
       if (!fileIo.accessSync(this.heartPathOf())) {
@@ -191,12 +246,17 @@ export class TunnelStatusStore {
       if (text === '') {
         return null
       }
-      return JSON.parse(text) as TunnelHeart
+      const heart = JSON.parse(text) as TunnelHeart
+      if (!Number.isFinite(heart.at) || !Number.isFinite(heart.pid) || typeof heart.state !== 'string') {
+        return null
+      }
+      return heart
     } catch (err) {
       return null
     }
   }
 
+  // 追加事件，超过上限时保留最新记录。
   logEvent(kind: string, detail: string): void {
     const line = `${new Date().toISOString()} pid=${process.pid} ${kind} ${detail}`
     try {
@@ -233,30 +293,13 @@ export class TunnelStatusStore {
     }
   }
 
+  // 写入 MagicDNS 探针请求。
   writeDnsProbeRequest(name: string, seq: number): void {
     const req: DnsProbeRequest = { name: name, seq: seq }
-    let fd = -1
-    try {
-      const f = fileIo.openSync(this.reqPathOf(),
-        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
-      fd = f.fd
-      fileIo.writeSync(fd, JSON.stringify(req))
-      fileIo.closeSync(fd)
-      fd = -1
-    } catch (err) {
-      const e = err as BusinessError
-      console.error(`[TunnelStatus] 写探针请求失败: ${e.message}`)
-      if (fd >= 0) {
-        try {
-          fileIo.closeSync(fd)
-        } catch (closeErr) {
-          const ce = closeErr as BusinessError
-          console.warn(`[TunnelStatus] 关闭探针请求文件失败: ${ce.message}`)
-        }
-      }
-    }
+    this.writeAtomic(this.reqPathOf(), JSON.stringify(req), '探针请求')
   }
 
+  // 读取待处理的探针请求，失败时返回 null。
   readDnsProbeRequest(): DnsProbeRequest | null {
     try {
       if (!fileIo.accessSync(this.reqPathOf())) {
@@ -266,7 +309,11 @@ export class TunnelStatusStore {
       if (text === '') {
         return null
       }
-      return JSON.parse(text) as DnsProbeRequest
+      const req = JSON.parse(text) as DnsProbeRequest
+      if (typeof req.name !== 'string' || !Number.isFinite(req.seq)) {
+        return null
+      }
+      return req
     } catch (err) {
       return null
     }

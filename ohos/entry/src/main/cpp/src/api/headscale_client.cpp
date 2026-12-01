@@ -21,6 +21,7 @@ namespace arkmesh {
 
 // Headscale API endpoints
 static const std::string API_REGISTER = "/machine/register";
+// Tailscale 控制协议能力版本，需与服务端 tailcfg.CurrentCapabilityVersion 一致。
 static const int TAILSCALE_CURRENT_CAPABILITY_VERSION = 106;
 static const std::string API_MAP = "/machine/map";
 static const std::string API_STATUS = "/machine/status";
@@ -138,6 +139,7 @@ public:
             return response;
         }
 
+        // 套接字超时为 10 秒。
         struct timeval sockTimeout;
         sockTimeout.tv_sec = 10;
         sockTimeout.tv_usec = 0;
@@ -178,7 +180,7 @@ public:
             // Set default verify paths (system CA certs)
             SSL_CTX_set_default_verify_paths(ctx);
             
-            
+
             ssl = SSL_new(ctx);
             if (!ssl) {
                 LOGE("Headscale", "Failed to create SSL");
@@ -357,6 +359,7 @@ bool HeadscaleClient::registerWithAuthKey(const std::string& authKey) {
     std::string nodeKey = ensureKeyPrefix(pImpl->nodePublicKey, "nodekey:");
     std::string machineKey = ensureKeyPrefix(pImpl->machinePublicKey, "mkey:");
 
+    // RegisterRequest 通过 POST /machine/register 发送，预认证密钥放在 Auth.AuthKey。
     std::ostringstream requestBody;
     requestBody << "{";
     requestBody << "\"Version\":" << TAILSCALE_CURRENT_CAPABILITY_VERSION << ",";
@@ -374,6 +377,7 @@ bool HeadscaleClient::registerWithAuthKey(const std::string& authKey) {
     auto response = pImpl->httpPost(API_REGISTER, requestBody.str());
     
     if (response.statusCode == 200) {
+        // 非空 AuthURL 表示注册仍需浏览器授权。
         if (response.body.find("\"AuthURL\":\"") != std::string::npos &&
             response.body.find("\"AuthURL\":\"\"") == std::string::npos) {
             LOGE("Headscale", "Registration returned AuthURL; interactive login required");

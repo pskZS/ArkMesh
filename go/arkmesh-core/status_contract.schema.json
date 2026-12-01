@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arkmesh.local/schemas/status-contract.schema.json",
+  "title": "ArkMesh Go status contract",
+  "description": "Single source of truth for the JSON objects exchanged by the Go core and ArkTS.",
+  "$defs": {
+    "controlStatus": {
+      "type": "object",
+      "x-go-name": "controlStatus",
+      "x-arkts-name": "GoCoreStatus",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "string",
+          "x-go-name": "State"
+        },
+        "backendState": {
+          "type": "string",
+          "x-go-name": "Backend"
+        },
+        "nodeIPs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-go-name": "NodeIPs"
+        },
+        "hostName": {
+          "type": "string",
+          "x-go-name": "HostName"
+        },
+        "dnsName": {
+          "type": "string",
+          "x-go-name": "DNSName"
+        },
+        "magicDNSSuffix": {
+          "type": "string",
+          "x-go-name": "MagicDNS"
+        },
+        "peers": {
+          "type": "integer",
+          "x-go-name": "Peers",
+          "x-go-type": "int"
+        },
+        "peersOnline": {
+          "type": "integer",
+          "x-go-name": "Online",
+          "x-go-type": "int"
+        },
+        "peerList": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/peerBrief"
+          },
+          "x-go-name": "PeerList"
+        },
+        "exitNodeWant": {
+          "type": "string",
+          "x-go-name": "ExitWant"
+        },
+        "exitNode": {
+          "type": "string",
+          "x-go-name": "ExitNode"
+        },
+        "exitNodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/exitNodeOpt"
+          },
+          "x-go-name": "ExitNodes"
+        },
+        "tunFd": {
+          "type": "integer",
+          "x-go-name": "TunFD",
+          "x-go-type": "int"
+        },
+        "tunStats": {
+          "type": "string",
+          "x-go-name": "TunStats"
+        },
+        "uploadBytes": {
+          "type": "integer",
+          "x-go-name": "UploadBytes",
+          "x-go-type": "uint64"
+        },
+        "downloadBytes": {
+          "type": "integer",
+          "x-go-name": "DownloadBytes",
+          "x-go-type": "uint64"
+        },
+        "uploadBps": {
+          "type": "integer",
+          "x-go-name": "UploadBps",
+          "x-go-type": "uint64"
+        },
+        "downloadBps": {
+          "type": "integer",
+          "x-go-name": "DownloadBps",
+          "x-go-type": "uint64"
+        },
+        "pingBusy": {
+          "type": "boolean",
+          "x-go-name": "PingBusy"
+        },
+        "pings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pingOutcome"
+          },
+          "x-go-name": "Pings"
+        },
+        "pathPings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pingOutcome"
+          },
+          "x-go-name": "PathPings"
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-go-name": "Routes"
+        },
+        "lastHandshakeMs": {
+          "type": "integer",
+          "x-go-name": "LastHandshakeMS",
+          "x-go-type": "int64"
+        },
+        "health": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-go-name": "Health"
+        },
+        "error": {
+          "type": "string",
+          "x-go-name": "Error"
+        },
+        "failKind": {
+          "type": "string",
+          "x-go-name": "FailKind"
+        },
+        "authUrl": {
+          "type": "string",
+          "x-go-name": "AuthURL"
+        },
+        "elapsedMs": {
+          "type": "integer",
+          "x-go-name": "ElapsedMS",
+          "x-go-type": "int64"
+        },
+        "logs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-go-name": "Logs"
+        }
+      },
+      "required": [
+        "state",
+        "peers",
+        "peersOnline",
+        "tunFd",
+        "uploadBytes",
+        "downloadBytes",
+        "uploadBps",
+        "downloadBps",
+        "pingBusy",
+        "elapsedMs"
+      ]
+    },
+    "peerBrief": {
+      "type": "object",
+      "x-go-name": "peerBrief",
+      "x-arkts-name": "GoPeer",
+      "additionalProperties": false,
+      "properties": {
+        "ip": {
+          "type": "string",
+          "x-go-name": "IP"
+        },
+        "name": {
+          "type": "string",
+          "x-go-name": "Name"
+        },
+        "online": {
+          "type": "boolean",
+          "x-go-name": "Online"
+        }
+      },
+      "required": [
+        "ip",
+        "online"
+      ]
+    },
+    "exitNodeOpt": {
+      "type": "object",
+      "x-go-name": "exitNodeOpt",
+      "x-arkts-name": "ExitNodeOption",
+      "additionalProperties": false,
+      "properties": {
+        "ip": {
+          "type": "string",
+          "x-go-name": "IP"
+        },
+        "name": {
+          "type": "string",
+          "x-go-name": "Name"
+        },
+        "online": {
+          "type": "boolean",
+          "x-go-name": "Online"
+        },
+        "active": {
+          "type": "boolean",
+          "x-go-name": "Active"
+        }
+      },
+      "required": [
+        "ip",
+        "online",
+        "active"
+      ]
+    },
+    "pingOutcome": {
+      "type": "object",
+      "x-go-name": "pingOutcome",
+      "x-arkts-name": "GoPing",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string",
+          "x-go-name": "Target"
+        },
+        "type": {
+          "type": "string",
+          "x-go-name": "Type"
+        },
+        "ok": {
+          "type": "boolean",
+          "x-go-name": "OK"
+        },
+        "latencyMs": {
+          "type": "integer",
+          "x-go-name": "LatencyMS",
+          "x-go-type": "int64"
+        },
+        "nodeName": {
+          "type": "string",
+          "x-go-name": "NodeName"
+        },
+        "via": {
+          "type": "string",
+          "x-go-name": "Via"
+        },
+        "error": {
+          "type": "string",
+          "x-go-name": "Error"
+        }
+      },
+      "required": [
+        "target",
+        "type",
+        "ok",
+        "latencyMs"
+      ]
+    }
+  }
+}

@@ -95,6 +95,7 @@ std::vector<uint8_t> sha256(const std::vector<uint8_t>& data) {
 std::vector<uint8_t> generateRandomBytes(size_t length) {
     std::vector<uint8_t> bytes(length);
     if (length > 0 && !arkmesh::secure_random(bytes.data(), length)) {
+        // 随机源失败时返回空结果，不回退到弱随机源。
         return {};
     }
     return bytes;

@@ -25,6 +25,11 @@ _spike_backup/
 .qoder/
 AGENTS.md
 
+# ===== Local-only review and source-corpus materials =====
+appgallery/
+ArkMesh应用审核复核沟通说明.md
+copyright/
+
 # ===== hvigor cache =====
 ohos/.hvigor/
 ohos/.appanalyzer/

@@ -240,7 +240,6 @@ std::vector<STUNResult> StunClient::performMultipleRequests(
 }
 
 StunClient::NATType StunClient::detectNATType() {
-    
     return NATType::Unknown;
 }
 

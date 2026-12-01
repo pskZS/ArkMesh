@@ -92,6 +92,7 @@ func probeDisco() string {
 	if d1.Public() == d2.Public() {
 		return "disco FAIL(duplicate key)"
 	}
+	// DiscoShared 不可比较，仅验证计算不 panic。
 	_ = d1.Shared(d2.Public())
 	return fmt.Sprintf("disco ok %s", d1.Public().ShortString())
 }

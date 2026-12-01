@@ -104,6 +104,7 @@ bool KeyManager::saveNodeKey(const KeyPair& keyPair) {
 }
 
 std::vector<uint8_t> KeyManager::sign(const std::vector<uint8_t>& data) {
+    // 使用机器私钥作为 HMAC-SHA256 密钥，仅提供消息认证，不是非对称签名。
     if (pImpl->machineKey.privateKey.size() < 32) {
         LOGE("KeyManager", "Machine private key not available for signing");
         return {};

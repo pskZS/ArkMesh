@@ -9,7 +9,6 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/tailscale/wireguard-go/tun"
@@ -17,15 +16,16 @@ import (
 
 // MagicDNS 诊断探针用到的常量。
 const (
+	// diagDNSPort 是 DNS 探针专用源端口。
 	diagDNSPort = 53999
 	// magicDNSAddr 是 tailscale 的 MagicDNS 解析器地址(quad-100)。
 	magicDNSAddr = "100.100.100.100"
+	// probePollInterval 是探针激活期间 Read 的轮询周期。
 	probePollInterval = 100 * time.Millisecond
 )
 
-//
-//
-//
+// ohosTun 将 HarmonyOS VPN fd 包装为 wireguard-go tun.Device。
+// fd 报文为裸 IP；Close 不关闭 fd，fd 生命周期由 ArkTS 管理。
 type ohosTun struct {
 	file   *os.File
 	name   string
@@ -35,18 +35,21 @@ type ohosTun struct {
 	closed    atomic.Bool
 	closeOnce sync.Once
 
+	// 计数器用于确认报文是否到达 VPN fd。
 	outPkts  atomic.Uint64 // Read: 手机 -> 隧道
 	outBytes atomic.Uint64
 	inPkts   atomic.Uint64 // Write: 隧道 -> 手机
 	inBytes  atomic.Uint64
 	readErrs atomic.Uint64
 
+	// DNS 计数与最近查询/应答用于区分系统未送入隧道和 Go 侧未应答。
 	dnsQ  atomic.Uint64
 	dnsR  atomic.Uint64
 	dnsMu sync.Mutex
 	lastQ string
 	lastR string
 
+	// probeArmed 控制 Read 的探针轮询；inj/probeReply 传递合成查询与应答。
 	probeArmed atomic.Bool
 	inj        chan []byte
 	probeReply chan dnsProbeResult
@@ -60,7 +63,7 @@ type dnsProbeResult struct {
 	Err   string   // 非空表示这条结果本身有问题(如应答过短)
 }
 
-//
+// newOHOSTun 接管有效 VPN fd，并返回可读取流量计数器的具体类型。
 func newOHOSTun(fd int, name string, mtu int) (*ohosTun, error) {
 	if fd < 0 {
 		return nil, errors.New("无效的 VPN fd")
@@ -69,7 +72,8 @@ func newOHOSTun(fd int, name string, mtu int) (*ohosTun, error) {
 		mtu = 1420
 	}
 
-	if err := syscall.SetNonblock(fd, true); err != nil {
+	// fd 必须为非阻塞，以便 os.NewFile 使用 netpoller。
+	if err := setNonblock(fd); err != nil {
 		return nil, err
 	}
 
@@ -101,6 +105,7 @@ func (t *ohosTun) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 		if t.closed.Load() {
 			return 0, os.ErrClosed
 		}
+		// 探针激活时优先交付注入查询，并设置短读 deadline。
 		if t.probeArmed.Load() {
 			select {
 			case pkt := <-t.inj:
@@ -117,10 +122,12 @@ func (t *ohosTun) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 
 		n, err := t.file.Read(bufs[0][offset:])
 		if err != nil {
+			// Read 不能向 wireguard-go 返回瞬时超时。
 			if t.closed.Load() {
 				return 0, os.ErrClosed
 			}
 			if isTimeoutErr(err) {
+				// 清除探针留下的读 deadline 后重试，避免忙等。
 				_ = t.file.SetReadDeadline(time.Time{})
 				continue
 			}
@@ -144,7 +151,7 @@ func isTimeoutErr(err error) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
-//
+// Write 将解密包写入内核；offset == -1 是 wireguard-go 的关闭约定。
 func (t *ohosTun) Write(bufs [][]byte, offset int) (int, error) {
 	if offset == -1 {
 		_ = t.Close()
@@ -169,6 +176,7 @@ func (t *ohosTun) Write(bufs [][]byte, offset int) (int, error) {
 	return len(bufs), nil
 }
 
+// observeDNS 统计 UDP:53 查询和应答，并记录最近域名与应答码。
 func (t *ohosTun) observeDNS(pkt []byte, query bool) {
 	udp, ok := udpPayload(pkt)
 	if !ok {
@@ -251,6 +259,7 @@ func dnsQueryName(p []byte) string {
 	return name
 }
 
+// captureProbeReply 在探针激活时捕获发往 diagDNSPort 的 DNS 应答。
 func (t *ohosTun) captureProbeReply(pkt []byte) {
 	if !t.probeArmed.Load() {
 		return
@@ -269,7 +278,7 @@ func (t *ohosTun) captureProbeReply(pkt []byte) {
 	}
 }
 
-//
+// runDNSProbe 注入 MagicDNS 查询并等待应答；srcIP 必须是本机 tailnet 地址。
 func (t *ohosTun) runDNSProbe(srcIP netip.Addr, name string, timeout time.Duration) dnsProbeResult {
 	pkt, err := buildDNSQuery(srcIP, name)
 	if err != nil {
@@ -300,6 +309,7 @@ func (t *ohosTun) runDNSProbe(srcIP netip.Addr, name string, timeout time.Durati
 	}
 }
 
+// buildDNSQuery 构造 IPv4+UDP DNS 查询；IP 头校验和必须正确。
 func buildDNSQuery(srcIP netip.Addr, name string) ([]byte, error) {
 	if !srcIP.Is4() {
 		return nil, fmt.Errorf("探针只支持 IPv4 源地址, 得到 %s", srcIP)
@@ -362,6 +372,7 @@ func udpChecksum(src, dst netip.Addr, udp []byte) uint16 {
 	return c
 }
 
+// buildDNSMessage 构造 A/IN DNS 查询报文。
 func buildDNSMessage(name string) []byte {
 	var m []byte
 	id := uint16(time.Now().UnixNano())
@@ -483,6 +494,7 @@ func (t *ohosTun) Name() (string, error) { return t.name, nil }
 
 func (t *ohosTun) Events() <-chan tun.Event { return t.events }
 
+// BatchSize 返回 1，表示不执行 readv 批量读取。
 func (t *ohosTun) BatchSize() int { return 1 }
 
 // stats 返回一行可读的流量计数, 供 controlStatus 回传给 ArkTS。
@@ -504,6 +516,7 @@ func (t *ohosTun) Close() error {
 	t.closeOnce.Do(func() {
 		t.closed.Store(true)
 		close(t.events)
+		// Close 通过读 deadline 唤醒 Read，不关闭 fd。
 		err = t.file.SetReadDeadline(time.Now())
 	})
 	return err

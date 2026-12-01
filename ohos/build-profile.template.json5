@@ -14,7 +14,7 @@
         "signingConfig": "default",
         "compatibleSdkVersion": "6.1.0(23)",
         "runtimeOS": "HarmonyOS",
-        "targetSdkVersion": "6.1.1(24)",
+        "targetSdkVersion": "26.0.0",
         "buildOption": {
           "nativeCompiler": "BiSheng"
         }
@@ -24,7 +24,7 @@
         "signingConfig": "release",
         "compatibleSdkVersion": "6.1.0(23)",
         "runtimeOS": "HarmonyOS",
-        "targetSdkVersion": "6.1.1(24)",
+        "targetSdkVersion": "26.0.0",
         "buildOption": {
           "nativeCompiler": "BiSheng"
         }

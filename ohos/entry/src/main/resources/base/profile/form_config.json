@@ -1,0 +1,46 @@
+{
+  "forms": [
+    {
+      "name": "ArkMeshStatusCard",
+      "displayName": "$string:EntryAbility_label",
+      "description": "$string:EntryAbility_desc",
+      "src": "./ets/form/StatusCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": false
+      },
+      "colorMode": "light",
+      "isDefault": true,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "2*2",
+      "supportDimensions": [
+        "2*2"
+      ],
+      "isDynamic": true,
+      "transparencyEnabled": false
+    },
+    {
+      "name": "ArkMeshControlCard",
+      "displayName": "$string:card_control_name",
+      "description": "$string:card_control_desc",
+      "src": "./ets/form/ControlCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": false
+      },
+      "colorMode": "light",
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "2*4",
+      "supportDimensions": [
+        "2*4"
+      ],
+      "isDynamic": true,
+      "transparencyEnabled": false
+    }
+  ]
+}

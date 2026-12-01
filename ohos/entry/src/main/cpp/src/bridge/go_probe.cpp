@@ -3,15 +3,12 @@
 #include <dlfcn.h>
 #include <dirent.h>
 #include <fcntl.h>
-#include <pthread.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <cerrno>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <string>
-#include <thread>
 
 #include <hilog/log.h>
 
@@ -26,37 +23,6 @@
 namespace gobridge {
 
 namespace {
-
-typedef char* (*GoHelloFn)();
-typedef void (*GoFreeFn)(char* p);
-typedef int (*GoStartTickerFn)();
-typedef long long (*GoTicksFn)();
-
-typedef char* (*GoUDPStartFn)();
-typedef char* (*GoUDPStatsFn)();
-typedef char* (*GoUDPSendToFn)(char* hostPort, char* payload);
-typedef char* (*GoDNSLookupFn)(char* host);
-typedef char* (*GoTunStartFn)(int fd, char* name);
-typedef int (*GoTunWriteFn)(int fd, char* hexPkt);
-typedef char* (*GoTunStatsFn)();
-typedef char* (*GoTunCaptureFn)(int fd, char* dst, char* marker);
-typedef char* (*GoTunBuildUDPFn)(char* srcIp, char* dstIp, int sport, int dport, char* payload);
-
-void* g_handle = nullptr;
-GoHelloFn g_hello = nullptr;
-GoFreeFn g_free = nullptr;
-GoStartTickerFn g_startTicker = nullptr;
-GoTicksFn g_ticks = nullptr;
-
-GoUDPStartFn g_udpStart = nullptr;
-GoUDPStatsFn g_udpStats = nullptr;
-GoUDPSendToFn g_udpSendTo = nullptr;
-GoDNSLookupFn g_dnsLookup = nullptr;
-GoTunStartFn g_tunStart = nullptr;
-GoTunWriteFn g_tunWrite = nullptr;
-GoTunStatsFn g_tunStats = nullptr;
-GoTunCaptureFn g_tunCapture = nullptr;
-GoTunBuildUDPFn g_tunBuildUDP = nullptr;
 
 const char* kDbgLogDir = "/data/storage/el2/base/files";
 
@@ -178,41 +144,6 @@ static void DumpDebugLog()
     }
 }
 
-std::string EnsureLoaded()
-{
-    if (g_handle != nullptr) {
-        return "";
-    }
-    DumpDebugLog();
-    RedirectStderrToDebugLog();
-    GP_LOGI("dlopen 开始: libgohello.so");
-    dlerror();
-    g_handle = dlopen("libgohello.so", RTLD_NOW | RTLD_GLOBAL);
-    GP_LOGI("dlopen 返回: handle=%{public}s", (g_handle != nullptr ? "ok" : "null"));
-    if (g_handle == nullptr) {
-        const char* err = dlerror();
-        return std::string("dlopen 失败: ") + (err != nullptr ? err : "unknown");
-    }
-    g_hello = reinterpret_cast<GoHelloFn>(dlsym(g_handle, "GoHello"));
-    g_free = reinterpret_cast<GoFreeFn>(dlsym(g_handle, "GoFree"));
-    g_startTicker = reinterpret_cast<GoStartTickerFn>(dlsym(g_handle, "GoStartTicker"));
-    g_ticks = reinterpret_cast<GoTicksFn>(dlsym(g_handle, "GoTicks"));
-
-    g_udpStart = reinterpret_cast<GoUDPStartFn>(dlsym(g_handle, "GoUDPStart"));
-    g_udpStats = reinterpret_cast<GoUDPStatsFn>(dlsym(g_handle, "GoUDPStats"));
-    g_udpSendTo = reinterpret_cast<GoUDPSendToFn>(dlsym(g_handle, "GoUDPSendTo"));
-    g_dnsLookup = reinterpret_cast<GoDNSLookupFn>(dlsym(g_handle, "GoDNSLookup"));
-    g_tunStart = reinterpret_cast<GoTunStartFn>(dlsym(g_handle, "GoTunStart"));
-    g_tunWrite = reinterpret_cast<GoTunWriteFn>(dlsym(g_handle, "GoTunWrite"));
-    g_tunStats = reinterpret_cast<GoTunStatsFn>(dlsym(g_handle, "GoTunStats"));
-    g_tunCapture = reinterpret_cast<GoTunCaptureFn>(dlsym(g_handle, "GoTunCapture"));
-    g_tunBuildUDP = reinterpret_cast<GoTunBuildUDPFn>(dlsym(g_handle, "GoTunBuildUDP"));
-    if (g_hello == nullptr || g_free == nullptr || g_startTicker == nullptr || g_ticks == nullptr) {
-        return "符号解析失败: 导出的 Go 函数不完整";
-    }
-    return "";
-}
-
 napi_value MakeString(napi_env env, const std::string& s)
 {
     napi_value result = nullptr;
@@ -221,246 +152,6 @@ napi_value MakeString(napi_env env, const std::string& s)
 }
 
 } // namespace
-
-
-static inline uintptr_t ReadTp()
-{
-    uintptr_t tp = 0;
-#if defined(__aarch64__)
-    __asm__ __volatile__("mrs %0, tpidr_el0" : "=r"(tp));
-#endif
-    return tp;
-}
-
-__attribute__((tls_model("global-dynamic"))) static thread_local uintptr_t gTlsProbeSlot;
-
-static long TlsVarOffset()
-{
-    return static_cast<long>(reinterpret_cast<char*>(&gTlsProbeSlot) - reinterpret_cast<char*>(ReadTp()));
-}
-
-static long ScanTlsForMagic(uintptr_t tp, uintptr_t magic, long maxWords)
-{
-    FILE* f = std::fopen("/proc/self/maps", "r");
-    if (f == nullptr) {
-        return -2;
-    }
-    char line[512];
-    unsigned long lo = 0;
-    unsigned long hi = 0;
-    while (std::fgets(line, sizeof(line), f) != nullptr) {
-        unsigned long a = 0;
-        unsigned long b = 0;
-        if (std::sscanf(line, "%lx-%lx", &a, &b) == 2 && tp >= a && tp < b) {
-            lo = a;
-            hi = b;
-            break;
-        }
-    }
-    std::fclose(f);
-    if (hi == 0) {
-        return -3;
-    }
-    long maxIdx = static_cast<long>((hi - tp) / sizeof(uintptr_t));
-    if (maxIdx > maxWords) {
-        maxIdx = maxWords;
-    }
-    for (long i = 0; i < maxIdx; i++) {
-        if (*reinterpret_cast<uintptr_t*>(tp + static_cast<uintptr_t>(i) * sizeof(uintptr_t)) == magic) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-struct MapRange {
-    uintptr_t lo;
-    uintptr_t hi;
-    bool rw;
-};
-
-static int ReadMaps(MapRange* out, int cap)
-{
-    FILE* f = std::fopen("/proc/self/maps", "r");
-    if (f == nullptr) {
-        return 0;
-    }
-    char line[512];
-    int n = 0;
-    while (n < cap && std::fgets(line, sizeof(line), f) != nullptr) {
-        unsigned long a = 0;
-        unsigned long b = 0;
-        char perms[8] = {0};
-        if (std::sscanf(line, "%lx-%lx %7s", &a, &b, perms) >= 3) {
-            out[n].lo = a;
-            out[n].hi = b;
-            out[n].rw = (perms[0] == 'r' && perms[1] == 'w');
-            n++;
-        }
-    }
-    std::fclose(f);
-    return n;
-}
-
-static bool InMaps(const MapRange* m, int n, uintptr_t p, size_t need, bool requireRw)
-{
-    for (int i = 0; i < n; i++) {
-        if (p >= m[i].lo && p < m[i].hi && (!requireRw || m[i].rw) && (p + need) <= m[i].hi) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static pthread_key_t gProbeKey;
-static uintptr_t gProbeMagic = 0x23581321345589ULL;
-
-static long FindTsdFieldOffset(uintptr_t tp, pthread_key_t k)
-{
-    MapRange maps[256];
-    int n = ReadMaps(maps, 256);
-    if (n == 0) {
-        return -10;
-    }
-    const long words = 256;
-    for (long i = -words; i <= words; i++) {
-        uintptr_t w = static_cast<uintptr_t>(static_cast<long>(tp) + i * 8);
-        if (!InMaps(maps, n, w, 8, false)) {
-            continue;
-        }
-        uintptr_t v = *reinterpret_cast<uintptr_t*>(w);
-        if (!InMaps(maps, n, v, static_cast<size_t>(k) * 8 + 8, true)) {
-            continue;
-        }
-        if (*reinterpret_cast<uintptr_t*>(v + static_cast<size_t>(k) * 8) == gProbeMagic) {
-            return i * 8;
-        }
-    }
-    return -12;
-}
-
-struct ThrResult {
-    long selfOff = -1;
-    long fieldOff = -1;
-    int slotOk = 0;
-};
-
-static void ProbeOnThread(ThrResult* out, long fieldOffMain)
-{
-    uintptr_t tp = ReadTp();
-    pthread_setspecific(gProbeKey, reinterpret_cast<void*>(gProbeMagic));
-    out->selfOff = static_cast<long>(reinterpret_cast<uintptr_t>(pthread_self()) - tp);
-    out->fieldOff = FindTsdFieldOffset(tp, gProbeKey);
-
-    MapRange maps[256];
-    int n = ReadMaps(maps, 256);
-    uintptr_t f = static_cast<uintptr_t>(static_cast<long>(tp) + fieldOffMain);
-    if (!InMaps(maps, n, f, 8, false)) {
-        return;
-    }
-    uintptr_t arr = *reinterpret_cast<uintptr_t*>(f);
-    size_t slot = arr + static_cast<size_t>(gProbeKey) * 8;
-    if (arr != 0 && InMaps(maps, n, slot, 8, false) &&
-        *reinterpret_cast<uintptr_t*>(slot) == gProbeMagic) {
-        out->slotOk = 1;
-    }
-}
-
-napi_value TlsProbe(napi_env env, napi_callback_info info)
-{
-    uintptr_t tp = ReadTp();
-    long inlineScan = -4;
-    long fieldOffMain = -20;
-    ThrResult t1;
-    ThrResult t2;
-    long varMain = 0;
-    long varThread = 0;
-    char buf[400];
-
-    if (pthread_key_create(&gProbeKey, nullptr) != 0) {
-        return MakeString(env, "pthread_key_create failed");
-    }
-    pthread_setspecific(gProbeKey, reinterpret_cast<void*>(gProbeMagic));
-    inlineScan = ScanTlsForMagic(tp, gProbeMagic, 384);
-    fieldOffMain = FindTsdFieldOffset(tp, gProbeKey);
-
-    std::thread ta([&t1, fieldOffMain]() { ProbeOnThread(&t1, fieldOffMain); });
-    ta.join();
-    std::thread tb([&t2, fieldOffMain]() { ProbeOnThread(&t2, fieldOffMain); });
-    tb.join();
-
-    pthread_setspecific(gProbeKey, nullptr);
-    pthread_key_delete(gProbeKey);
-
-    varMain = TlsVarOffset();
-    std::thread tc([&varThread]() { varThread = TlsVarOffset(); });
-    tc.join();
-
-    std::snprintf(buf, sizeof(buf),
-        "tp=0x%llx inlineScan=%ld fieldOffMain=%ld | T1 selfOff=%ld fieldOff=%ld slotOk=%d | "
-        "T2 selfOff=%ld fieldOff=%ld slotOk=%d | tlsVarMain=%ld tlsVarThread=%ld",
-        static_cast<unsigned long long>(tp), inlineScan, fieldOffMain,
-        t1.selfOff, t1.fieldOff, t1.slotOk,
-        t2.selfOff, t2.fieldOff, t2.slotOk,
-        varMain, varThread);
-    std::string report(buf);
-    GP_LOGI("TLS probe: %{public}s", report.c_str());
-    return MakeString(env, report);
-}
-
-napi_value Probe(napi_env env, napi_callback_info info)
-{
-    std::string err = EnsureLoaded();
-    if (!err.empty()) {
-        GP_LOGE("Go runtime probe failed: %{public}s", err.c_str());
-        return MakeString(env, "加载失败 | " + err);
-    }
-    char* s = g_hello();
-    std::string payload = (s != nullptr) ? s : "(GoHello 返回空)";
-    if (s != nullptr) {
-        g_free(s);
-    }
-    std::string report = "加载成功 | " + payload;
-    GP_LOGI("Go runtime probe ok: %{public}s", report.c_str());
-    return MakeString(env, report);
-}
-
-napi_value StartTicker(napi_env env, napi_callback_info info)
-{
-    std::string err = EnsureLoaded();
-    int rc = -1;
-    if (err.empty()) {
-        rc = g_startTicker();
-        GP_LOGI("Go ticker started, rc=%{public}d", rc);
-    } else {
-        GP_LOGE("Go ticker start failed: %{public}s", err.c_str());
-    }
-    napi_value result = nullptr;
-    napi_create_int32(env, rc, &result);
-    return result;
-}
-
-napi_value Ticks(napi_env env, napi_callback_info info)
-{
-    long long t = -1;
-    if (g_handle != nullptr && g_ticks != nullptr) {
-        t = g_ticks();
-    }
-    napi_value result = nullptr;
-    napi_create_int64(env, t, &result);
-    return result;
-}
-
-
-std::string TakeGoString(char* s)
-{
-    if (s == nullptr) {
-        return "(Go 返回空指针)";
-    }
-    std::string out(s);
-    g_free(s);
-    return out;
-}
 
 std::string ArgString(napi_env env, napi_value v)
 {
@@ -480,171 +171,13 @@ int32_t ArgInt(napi_env env, napi_value v)
     return i;
 }
 
-template <typename T>
-std::string PrepareS5(const char* name, T* sym)
-{
-    std::string err = EnsureLoaded();
-    if (!err.empty()) {
-        return err;
-    }
-    if (*sym == nullptr) {
-        return std::string("该 .so 未导出 ") + name + "(需重新编译 libgohello.so)";
-    }
-    return "";
-}
-
-napi_value UdpStart(napi_env env, napi_callback_info info)
-{
-    std::string err = PrepareS5("GoUDPStart", &g_udpStart);
-    if (!err.empty()) {
-        GP_LOGE("UDP start 失败: %{public}s", err.c_str());
-        return MakeString(env, "ERR " + err);
-    }
-    std::string report = TakeGoString(g_udpStart());
-    GP_LOGI("UDP start: %{public}s", report.c_str());
-    return MakeString(env, report);
-}
-
-napi_value UdpStats(napi_env env, napi_callback_info info)
-{
-    std::string err = PrepareS5("GoUDPStats", &g_udpStats);
-    if (!err.empty()) {
-        return MakeString(env, "ERR " + err);
-    }
-    return MakeString(env, TakeGoString(g_udpStats()));
-}
-
-napi_value UdpSendTo(napi_env env, napi_callback_info info)
-{
-    size_t argc = 2;
-    napi_value argv[2] = {nullptr, nullptr};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    std::string err = PrepareS5("GoUDPSendTo", &g_udpSendTo);
-    if (!err.empty()) {
-        return MakeString(env, "ERR " + err);
-    }
-    if (argc < 2) {
-        return MakeString(env, "ERR 需要 (hostPort, payload)");
-    }
-    std::string hp = ArgString(env, argv[0]);
-    std::string payload = ArgString(env, argv[1]);
-    std::string report = TakeGoString(g_udpSendTo(const_cast<char*>(hp.c_str()),
-                                                  const_cast<char*>(payload.c_str())));
-    GP_LOGI("UDP sendTo %{public}s: %{public}s", hp.c_str(), report.c_str());
-    return MakeString(env, report);
-}
-
-napi_value DnsLookup(napi_env env, napi_callback_info info)
-{
-    size_t argc = 1;
-    napi_value argv[1] = {nullptr};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    std::string err = PrepareS5("GoDNSLookup", &g_dnsLookup);
-    if (!err.empty()) {
-        return MakeString(env, "ERR " + err);
-    }
-    if (argc < 1) {
-        return MakeString(env, "ERR 需要 (host)");
-    }
-    std::string host = ArgString(env, argv[0]);
-    std::string report = TakeGoString(g_dnsLookup(const_cast<char*>(host.c_str())));
-    GP_LOGI("DNS lookup %{public}s: %{public}s", host.c_str(), report.c_str());
-    return MakeString(env, report);
-}
-
-napi_value TunStart(napi_env env, napi_callback_info info)
-{
-    size_t argc = 1;
-    napi_value argv[1] = {nullptr};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    std::string err = PrepareS5("GoTunStart", &g_tunStart);
-    if (!err.empty()) {
-        return MakeString(env, "ERR " + err);
-    }
-    if (argc < 1) {
-        return MakeString(env, "ERR 需要 (fd)");
-    }
-    int32_t fd = ArgInt(env, argv[0]);
-    std::string report = TakeGoString(g_tunStart(fd, const_cast<char*>("tun")));
-    GP_LOGI("TUN start fd=%{public}d: %{public}s", fd, report.c_str());
-    return MakeString(env, report);
-}
-
-napi_value TunWrite(napi_env env, napi_callback_info info)
-{
-    size_t argc = 2;
-    napi_value argv[2] = {nullptr, nullptr};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    std::string err = PrepareS5("GoTunWrite", &g_tunWrite);
-    int32_t rc = -100;
-    if (err.empty() && argc >= 2) {
-        int32_t fd = ArgInt(env, argv[0]);
-        std::string hexPkt = ArgString(env, argv[1]);
-        rc = g_tunWrite(fd, const_cast<char*>(hexPkt.c_str()));
-        GP_LOGI("TUN write fd=%{public}d 返回 %{public}d", fd, rc);
-    }
-    napi_value result = nullptr;
-    napi_create_int32(env, rc, &result);
-    return result;
-}
-
-napi_value TunStats(napi_env env, napi_callback_info info)
-{
-    std::string err = PrepareS5("GoTunStats", &g_tunStats);
-    if (!err.empty()) {
-        return MakeString(env, "ERR " + err);
-    }
-    return MakeString(env, TakeGoString(g_tunStats()));
-}
-
-napi_value TunCapture(napi_env env, napi_callback_info info)
-{
-    size_t argc = 3;
-    napi_value argv[3] = {nullptr, nullptr, nullptr};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    std::string err = PrepareS5("GoTunCapture", &g_tunCapture);
-    if (!err.empty()) {
-        return MakeString(env, "ERR " + err);
-    }
-    if (argc < 3) {
-        return MakeString(env, "ERR 需要 (fd, dst, marker)");
-    }
-    int32_t fd = ArgInt(env, argv[0]);
-    std::string dst = ArgString(env, argv[1]);
-    std::string marker = ArgString(env, argv[2]);
-    std::string report = TakeGoString(g_tunCapture(fd, const_cast<char*>(dst.c_str()),
-                                                   const_cast<char*>(marker.c_str())));
-    GP_LOGI("TUN capture fd=%{public}d dst=%{public}s: %{public}s", fd, dst.c_str(), report.c_str());
-    return MakeString(env, report);
-}
-
-napi_value TunBuildUdp(napi_env env, napi_callback_info info)
-{
-    size_t argc = 5;
-    napi_value argv[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    std::string err = PrepareS5("GoTunBuildUDP", &g_tunBuildUDP);
-    if (!err.empty()) {
-        return MakeString(env, "ERR " + err);
-    }
-    if (argc < 5) {
-        return MakeString(env, "ERR 需要 (srcIp, dstIp, sport, dport, payload)");
-    }
-    std::string src = ArgString(env, argv[0]);
-    std::string dst = ArgString(env, argv[1]);
-    int32_t sport = ArgInt(env, argv[2]);
-    int32_t dport = ArgInt(env, argv[3]);
-    std::string payload = ArgString(env, argv[4]);
-    return MakeString(env, TakeGoString(g_tunBuildUDP(const_cast<char*>(src.c_str()),
-                                                      const_cast<char*>(dst.c_str()),
-                                                      sport, dport,
-                                                      const_cast<char*>(payload.c_str()))));
-}
-
+// ==================== ArkMesh Go 核心 ====================
 typedef char* (*CoreSelfTestFn)();
 typedef char* (*CoreNetCheckFn)(char* host);
 typedef char* (*CoreIfProbeFn)();
 typedef char* (*CoreControlUpFn)(char* controlURL, char* authKey, char* hostname, char* stateDir, char* exitNode);
+typedef char* (*CoreControlUpWithTunFn)(char* controlURL, char* authKey, char* hostname, char* stateDir,
+                                        char* exitNode, int fd, int mtu);
 typedef char* (*CoreControlStatusFn)();
 typedef char* (*CorePingPeersFn)(char* type);
 typedef char* (*CoreDnsProbeFn)(char* name, int timeoutMs);
@@ -657,6 +190,7 @@ CoreSelfTestFn g_coreSelfTest = nullptr;
 CoreNetCheckFn g_coreNetCheck = nullptr;
 CoreIfProbeFn g_coreIfProbe = nullptr;
 CoreControlUpFn g_coreControlUp = nullptr;
+CoreControlUpWithTunFn g_coreControlUpWithTun = nullptr;
 CoreControlStatusFn g_coreControlStatus = nullptr;
 CorePingPeersFn g_corePingPeers = nullptr;
 CoreDnsProbeFn g_coreDnsProbe = nullptr;
@@ -684,6 +218,7 @@ std::string EnsureCoreLoaded()
     g_coreNetCheck = reinterpret_cast<CoreNetCheckFn>(dlsym(g_coreHandle, "ArkMeshNetCheck"));
     g_coreIfProbe = reinterpret_cast<CoreIfProbeFn>(dlsym(g_coreHandle, "ArkMeshIfProbe"));
     g_coreControlUp = reinterpret_cast<CoreControlUpFn>(dlsym(g_coreHandle, "ArkMeshControlUp"));
+    g_coreControlUpWithTun = reinterpret_cast<CoreControlUpWithTunFn>(dlsym(g_coreHandle, "ArkMeshControlUpWithTun"));
     g_coreControlStatus = reinterpret_cast<CoreControlStatusFn>(dlsym(g_coreHandle, "ArkMeshControlStatus"));
     g_corePingPeers = reinterpret_cast<CorePingPeersFn>(dlsym(g_coreHandle, "ArkMeshPingPeers"));
     g_coreDnsProbe = reinterpret_cast<CoreDnsProbeFn>(dlsym(g_coreHandle, "ArkMeshDnsProbe"));
@@ -696,6 +231,7 @@ std::string EnsureCoreLoaded()
     return "";
 }
 
+// Go 返回的字符串必须由核心库的 ArkMeshFree 释放。
 std::string TakeCoreString(char* s)
 {
     if (s == nullptr) {
@@ -717,6 +253,7 @@ struct ProbeTask {
 
 void ProbeExecute(napi_env /*env*/, void* data)
 {
+    // NAPI worker 线程中不得调用 napi_* API。
     ProbeTask* task = static_cast<ProbeTask*>(data);
     switch (task->kind) {
     case 0:
@@ -753,6 +290,7 @@ void ProbeComplete(napi_env env, napi_status status, void* data)
     delete task;
 }
 
+// 参数错误也返回已兑现的 Promise<string>。
 napi_value ResolvedPromise(napi_env env, const std::string& s)
 {
     napi_value promise = nullptr;
@@ -857,6 +395,41 @@ napi_value CoreControlUp(napi_env env, napi_callback_info info)
     return MakeString(env, rc);
 }
 
+// args: controlURL, authKey, hostname, stateDir, exitNode, fd, mtu
+napi_value CoreControlUpWithTun(napi_env env, napi_callback_info info)
+{
+    size_t argc = 7;
+    napi_value argv[7] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    std::string err = EnsureCoreLoaded();
+    if (!err.empty()) {
+        GP_LOGE("Go 核心加载失败: %{public}s", err.c_str());
+        return MakeString(env, "ERR " + err);
+    }
+    if (g_coreControlUpWithTun == nullptr) {
+        return MakeString(env, "ERR 该核心未导出 ArkMeshControlUpWithTun(需重新编译)");
+    }
+    if (argc < 7) {
+        return MakeString(env, "ERR 需要 (controlURL, authKey, hostname, stateDir, exitNode, fd, mtu)");
+    }
+    std::string controlURL = ArgString(env, argv[0]);
+    std::string authKey = ArgString(env, argv[1]);
+    std::string hostname = ArgString(env, argv[2]);
+    std::string stateDir = ArgString(env, argv[3]);
+    std::string exitNode = ArgString(env, argv[4]);
+    int32_t fd = ArgInt(env, argv[5]);
+    int32_t mtu = ArgInt(env, argv[6]);
+    std::string rc = TakeCoreString(g_coreControlUpWithTun(
+        const_cast<char*>(controlURL.c_str()), const_cast<char*>(authKey.c_str()),
+        const_cast<char*>(hostname.c_str()), const_cast<char*>(stateDir.c_str()),
+        const_cast<char*>(exitNode.c_str()), fd, mtu));
+    GP_LOGI("CoreControlUpWithTun control=%{public}s host=%{public}s exit=%{public}s "
+            "fd=%{public}d mtu=%{public}d rc=%{public}s",
+            controlURL.c_str(), hostname.c_str(), (exitNode.empty() ? "(none)" : exitNode.c_str()),
+            fd, mtu, rc.c_str());
+    return MakeString(env, rc);
+}
+
 // 异步: 返回 Promise<string>
 napi_value CoreIfProbe(napi_env env, napi_callback_info /*info*/)
 {
@@ -895,6 +468,7 @@ napi_value CorePingPeers(napi_env env, napi_callback_info info)
     return MakeString(env, rc);
 }
 
+// (name, timeoutMs) 同步执行 MagicDNS 查询；隧道 state=="up" 后调用，timeoutMs <= 0 按 3000 毫秒。
 napi_value CoreDnsProbe(napi_env env, napi_callback_info info)
 {
     size_t argc = 2;
@@ -928,6 +502,7 @@ napi_value CoreControlDown(napi_env env, napi_callback_info info)
     return MakeString(env, "ok");
 }
 
+// (fd, mtu) 挂接预建 VPN TUN；空串表示后台重建已受理，"ERR ..." 表示失败。
 napi_value CoreAttachTun(napi_env env, napi_callback_info info)
 {
     size_t argc = 2;

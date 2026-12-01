@@ -1,4 +1,4 @@
-//
+// Go 探针结果解析。
 
 export enum DiagStatus {
   Pass,
@@ -42,6 +42,7 @@ function trimVerdict(detail: string): string {
   return d
 }
 
+// 探针名称的显示映射。
 const NAME_LABELS: Map<string, string> = new Map([
   ['标准库', '接口枚举(标准库)'],
   ['netlink', 'netlink 通道'],
@@ -72,6 +73,7 @@ function friendlyName(name: string): string {
   return hit !== undefined ? hit : name
 }
 
+// 将探针输出解析为结构化条目。
 export function parseDiag(text: string): DiagItem[] {
   const trimmed = text.trim()
   if (trimmed === '') {

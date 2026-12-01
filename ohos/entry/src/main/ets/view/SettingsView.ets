@@ -2,7 +2,8 @@ import { storageUtils } from '../core/StorageUtils'
 import { arkmeshNative } from '../core/ArkMeshNative'
 import { TunnelControl } from '../core/TunnelControl'
 import { TunnelStatusStore, TunnelSnapshot } from '../core/TunnelStatusStore'
-import { bundleManager, Want } from '@kit.AbilityKit'
+import { bundleManager, common, Want } from '@kit.AbilityKit'
+import { updateManager } from '@kit.AppGalleryKit'
 import { LocaleManager, LANG_SYSTEM, LANG_ZH, LANG_EN, tr } from '../common/Locale'
 import { vpnExtension } from '@kit.NetworkKit'
 import { BusinessError } from '@kit.BasicServicesKit'
@@ -20,10 +21,15 @@ import {
 } from '../common/Components'
 import { Palette, Type, Space, Radius, Size, Icon, Tone } from '../common/Theme'
 import { copyText } from '../common/Clipboard'
+import {
+  setSubPageOpen, requestHomeTab, clearFocusIntent,
+  DIAG_FOCUS_KEY, CONNECTION_FOCUS_KEY, ADVISOR_FOCUS_KEY
+} from '../common/UiBus'
+import { AdvisorView } from './AdvisorView'
 
-//
-//
+// 设置页。
 const VERSION_FALLBACK = '0.9.3'
+const UPDATE_CHECK_TIMEOUT_MS: number = 10000
 
 @Component
 export struct SettingsView {
@@ -31,14 +37,19 @@ export struct SettingsView {
   @State authKey: string = ''
   @State machineName: string = ''
   @State versionName: string = ''
+  @State updateChecking: boolean = false
+  // 当前界面语言。
   @State langPref: string = LANG_SYSTEM
+  @State profileMode: string = 'intranet'
 
+  // 三个探针的原始输出。
   @State coreResult: string = ''
   @State netResult: string = ''
   @State ifResult: string = ''
   @State controlResult: string = ''
   @State diagStage: string = ''
   @State diagBusy: boolean = false
+  // 诊断时间与过期状态。
   @State diagAtMs: number = 0
   @State diagRunText: string = ''
   @State diagIsStale: boolean = false
@@ -51,9 +62,12 @@ export struct SettingsView {
   @State dnsProbeResult: string = ''
   @State dnsProbePending: boolean = false
 
+  // 高级诊断展开意图。
   @StorageProp('arkmeshDiagFocus') @Watch('onDiagFocus') diagFocus: number = 0
   // 概览页点"去设置"时, 直接落在连接配置页而不是设置首页。
   @StorageProp('arkmeshConnFocus') @Watch('onConnFocus') connFocus: number = 0
+  @StorageProp('arkmeshAdvisorFocus') @Watch('onAdvisorFocus') advisorFocus: number = 0
+  @StorageProp('arkmeshHomeReturn') homeReturn: number = 0
 
   private savedServerUrl: string = ''
   private savedAuthKey: string = ''
@@ -65,11 +79,14 @@ export struct SettingsView {
   aboutToAppear() {
     this.loadSettings()
     this.langPref = LocaleManager.saved()
-    if (this.diagFocus > 0) {
-      this.pathStack.pushPath({ name: 'diagnostics' })
-    }
-    if (this.connFocus > 0) {
-      this.pathStack.pushPath({ name: 'connection' })
+    this.profileMode = storageUtils.getString('profileMode', 'intranet')
+    const latestFocus = Math.max(this.diagFocus, this.connFocus, this.advisorFocus)
+    if (latestFocus > 0 && latestFocus === this.diagFocus) {
+      this.onDiagFocus()
+    } else if (latestFocus > 0 && latestFocus === this.connFocus) {
+      this.onConnFocus()
+    } else if (latestFocus > 0) {
+      this.onAdvisorFocus()
     }
     try {
       const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT)
@@ -85,18 +102,38 @@ export struct SettingsView {
     this.stopDiagClock()
   }
 
+  // 页面可见时同步自动探针结果。
   onTabVisible() {
+    this.syncSubPageOpen()
     if (this.tabVisible && !this.dnsProbePending) {
       this.loadLatestProbe()
     }
   }
 
+  // 二级页打开时禁用主页面的左右划切 Tab。
+  private syncSubPageOpen(): void {
+    setSubPageOpen(this.tabVisible && this.pathStack.size() > 0)
+  }
+
   onDiagFocus() {
-    this.pathStack.pushPath({ name: 'diagnostics' })
+    if (this.diagFocus > 0) {
+      clearFocusIntent(DIAG_FOCUS_KEY)
+      this.pathStack.pushPath({ name: 'diagnostics' })
+    }
   }
 
   onConnFocus() {
-    this.pathStack.pushPath({ name: 'connection' })
+    if (this.connFocus > 0) {
+      clearFocusIntent(CONNECTION_FOCUS_KEY)
+      this.pathStack.pushPath({ name: 'connection' })
+    }
+  }
+
+  onAdvisorFocus() {
+    if (this.advisorFocus > 0) {
+      clearFocusIntent(ADVISOR_FOCUS_KEY)
+      this.pathStack.pushPath({ name: 'advisor' })
+    }
   }
 
   private statusStore(): TunnelStatusStore | null {
@@ -157,6 +194,7 @@ export struct SettingsView {
     this.pollProbeResult(0)
   }
 
+  // 在 12 秒内轮询探针结果。
   private pollProbeResult(elapsed: number): void {
     this.stopProbePoll()
     if (elapsed > 12000) {
@@ -203,7 +241,7 @@ export struct SettingsView {
   }
 
   saveSettings() {
-    if (!this.dirty()) {
+    if (!this.dirty() || this.urlError() !== '') {
       return
     }
     const url = this.serverUrl.trim()
@@ -222,6 +260,51 @@ export struct SettingsView {
     this.toast($r('app.string.set_saved_toast'))
   }
 
+  private applyProfile(mode: string): void {
+    if (mode === 'privacy' && TunnelControl.exitNodeIP() === '') {
+      this.toast($r('app.string.profile_need_exit'))
+      return
+    }
+    if (mode === 'intranet') {
+      TunnelControl.setExitNode('', '')
+    }
+    this.profileMode = mode
+    storageUtils.setString('profileMode', mode)
+    storageUtils.setBoolean('lowDataMode', mode === 'low_data')
+    storageUtils.flush()
+    this.toast($r('app.string.profile_applied'))
+  }
+
+  private confirmDiscardChanges(): boolean {
+    if (!this.dirty()) {
+      return false
+    }
+    try {
+      this.getUIContext().getPromptAction().showDialog({
+        title: $r('app.string.unsaved_title'),
+        message: $r('app.string.unsaved_message'),
+        buttons: [
+          { text: tr($r('app.string.btn_cancel')), color: Palette.textSecondary },
+          { text: tr($r('app.string.unsaved_discard')), color: Palette.danger }
+        ]
+      }).then((resp: promptAction.ShowDialogSuccessResponse) => {
+        if (resp.index === 1) {
+          this.loadSettings()
+          this.pathStack.pop()
+          if (this.homeReturn > 0) {
+            requestHomeTab()
+          }
+        }
+      })
+    } catch (err) {
+      const e = err as BusinessError
+      console.error('[Settings] 未保存确认弹窗失败: ' + e.message)
+      return false
+    }
+    return true
+  }
+
+  // 控制面地址行内校验。
   private urlError(): ResourceStr {
     const url = this.serverUrl.trim()
     if (url === '') {
@@ -305,6 +388,7 @@ export struct SettingsView {
     this.toast($r('app.string.diag_cleared_toast'))
   }
 
+  // 异步运行诊断探针，避免阻塞 UI 主线程。
   async runDiagnostics() {
     if (this.diagBusy) {
       return
@@ -423,6 +507,7 @@ export struct SettingsView {
       .catch((e: Error) => this.toast($r('app.string.home_copy_failed', e.message)))
   }
 
+  // 按配置项 UTF-8 字节数估算清除大小。
   private clearSizeText(): ResourceStr {
     const parts: string[] = [
       this.serverUrl, this.authKey, this.machineName,
@@ -455,6 +540,11 @@ export struct SettingsView {
         }
         storageUtils.clear()
         storageUtils.flush()
+        this.profileMode = 'intranet'
+        const context = this.getUIContext().getHostContext()
+        if (context !== undefined) {
+          new TunnelStatusStore(context.filesDir).clearProfile()
+        }
         this.loadSettings()
         this.toast($r('app.string.clear_done_toast'))
       })
@@ -473,6 +563,7 @@ export struct SettingsView {
     this.toast($r('app.string.language_saved_toast'))
   }
 
+  // 删除身份前需停止隧道。
   private forgetIdentity(): void {
     const store = this.statusStore()
     let state: string = ''
@@ -494,6 +585,7 @@ export struct SettingsView {
       }
       // 用已保存的地址定位身份目录, 而不是输入框里正在编辑的值。
       if (TunnelControl.eraseIdentity(ctx.filesDir, storageUtils.getString('serverUrl', ''))) {
+        new TunnelStatusStore(ctx.filesDir).clearProfile()
         this.toast($r('app.string.set_identity_forgotten'))
       } else {
         this.toast($r('app.string.set_identity_failed'))
@@ -502,6 +594,48 @@ export struct SettingsView {
       const e = err as BusinessError
       console.error('[Settings] 忘记本机身份失败: ' + e.message)
       this.toast($r('app.string.set_identity_failed'))
+    }
+  }
+
+  private async checkForUpdates(): Promise<void> {
+    if (this.updateChecking) {
+      return
+    }
+    this.updateChecking = true
+    let timeoutId: number = -1
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+      const timeout = new Promise<updateManager.CheckUpdateResult | null>((resolve) => {
+        timeoutId = setTimeout(() => resolve(null), UPDATE_CHECK_TIMEOUT_MS)
+      })
+      const result = await Promise.race([updateManager.checkAppUpdate(context), timeout])
+      if (result === null) {
+        this.toast($r('app.string.about_update_network_failed'))
+        return
+      }
+      if (result.updateAvailable !== updateManager.UpdateAvailableCode.LATER_VERSION_EXIST) {
+        this.toast($r('app.string.about_update_latest'))
+        return
+      }
+      const showResult = await updateManager.showUpdateDialog(context)
+      if (showResult === updateManager.ShowUpdateResultCode.SHOW_DIALOG_FAILURE) {
+        this.toast($r('app.string.about_update_dialog_failed'))
+      }
+    } catch (err) {
+      const e = err as BusinessError
+      console.warn('[Settings] 检查更新失败: ' + e.code + ' ' + e.message)
+      if (e.code === 1009400003) {
+        this.toast($r('app.string.about_update_network_failed'))
+      } else if (e.code === 1009400006) {
+        this.toast($r('app.string.about_update_rate_limited'))
+      } else {
+        this.toast($r('app.string.about_update_failed'))
+      }
+    } finally {
+      if (timeoutId !== -1) {
+        clearTimeout(timeoutId)
+      }
+      this.updateChecking = false
     }
   }
 
@@ -533,6 +667,9 @@ export struct SettingsView {
     }
     if (name === 'diagnostics') {
       return $r('app.string.set_group_diagnostics')
+    }
+    if (name === 'advisor') {
+      return $r('app.string.advisor_title')
     }
     if (name === 'language') {
       return $r('app.string.settings_language')
@@ -566,6 +703,14 @@ export struct SettingsView {
                 arrow: true,
                 onTap: (): void => {
                   this.pathStack.pushPath({ name: 'diagnostics' })
+                }
+              })
+              KeyValueRow({
+                label: $r('app.string.advisor_title'),
+                value: $r('app.string.advisor_entry'),
+                arrow: true,
+                onTap: (): void => {
+                  this.pathStack.pushPath({ name: 'advisor' })
                 }
               })
               KeyValueRow({
@@ -611,7 +756,7 @@ export struct SettingsView {
         .width('100%')
         .scrollBar(BarState.Off)
         .align(Alignment.Top)
-        .edgeEffect(EdgeEffect.Spring)
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       }
       .width('100%')
       .height('100%')
@@ -631,6 +776,18 @@ export struct SettingsView {
     return snap !== null && snap.core.state === 'up'
   }
 
+  private handleSubpageBack(name: string): boolean {
+    if (name === 'connection' && this.dirty()) {
+      return this.confirmDiscardChanges()
+    }
+    if (this.homeReturn > 0 && (name === 'connection' || name === 'diagnostics' || name === 'advisor')) {
+      this.pathStack.pop()
+      requestHomeTab()
+      return true
+    }
+    return false
+  }
+
   @Builder
   pageResolver(name: string) {
     NavDestination() {
@@ -640,6 +797,8 @@ export struct SettingsView {
             this.connectionPage()
           } else if (name === 'diagnostics') {
             this.diagnosticsPage()
+          } else if (name === 'advisor') {
+            AdvisorView()
           } else if (name === 'language') {
             this.languagePage()
           } else {
@@ -652,8 +811,12 @@ export struct SettingsView {
       .width('100%')
       .scrollBar(BarState.Off)
       .align(Alignment.Top)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     }
     .title(this.pageTitle(name))
+    .onBackPressed((): boolean => this.handleSubpageBack(name))
+    .onShown(() => this.syncSubPageOpen())
+    .onHidden(() => this.syncSubPageOpen())
   }
 
   @Builder
@@ -661,7 +824,7 @@ export struct SettingsView {
     ActionButton({
       label: this.dirty() ? $r('app.string.set_save') : $r('app.string.set_saved'),
       variant: ButtonVariant.Primary,
-      disabled: !this.dirty(),
+      disabled: !this.dirty() || this.urlError() !== '',
       action: (): void => this.saveSettings()
     })
   }
@@ -669,6 +832,31 @@ export struct SettingsView {
   @Builder
   connectionPage() {
     Column({ space: Space.lg }) {
+      Card() {
+        SectionHead({ title: $r('app.string.profile_title'), desc: $r('app.string.profile_desc') })
+        ActionButton({
+          label: this.profileMode === 'intranet'
+            ? $r('app.string.profile_intranet_selected') : $r('app.string.profile_intranet'),
+          variant: this.profileMode === 'intranet' ? ButtonVariant.Primary : ButtonVariant.Neutral,
+          symbol: Icon.tabNodes,
+          action: (): void => this.applyProfile('intranet')
+        })
+        ActionButton({
+          label: this.profileMode === 'privacy'
+            ? $r('app.string.profile_privacy_selected') : $r('app.string.profile_privacy'),
+          variant: this.profileMode === 'privacy' ? ButtonVariant.Primary : ButtonVariant.Neutral,
+          symbol: Icon.secure,
+          disabled: TunnelControl.exitNodeIP() === '',
+          action: (): void => this.applyProfile('privacy')
+        })
+        ActionButton({
+          label: this.profileMode === 'low_data'
+            ? $r('app.string.profile_low_data_selected') : $r('app.string.profile_low_data'),
+          variant: this.profileMode === 'low_data' ? ButtonVariant.Primary : ButtonVariant.Neutral,
+          symbol: Icon.statusInfo,
+          action: (): void => this.applyProfile('low_data')
+        })
+      }
       Card() {
         SectionHead({
           title: $r('app.string.set_group_connection'),
@@ -827,7 +1015,7 @@ export struct SettingsView {
           variant: ButtonVariant.Neutral,
           symbol: Icon.dns,
           loading: this.dnsProbePending,
-          disabled: this.dnsProbePending,
+          disabled: this.dnsProbePending || !this.tunnelUpForProbeHint(),
           action: (): void => this.runDnsProbe()
         })
         if (this.dnsProbeResult !== '') {
@@ -932,6 +1120,20 @@ export struct SettingsView {
           value: this.versionName !== '' ? this.versionName : VERSION_FALLBACK,
           valueTone: Tone.Neutral
         })
+        ActionButton({
+          label: this.updateChecking ? $r('app.string.about_checking_update') : $r('app.string.about_check_update'),
+          variant: ButtonVariant.Neutral,
+          loading: this.updateChecking,
+          symbol: Icon.refresh,
+          action: (): void => {
+            this.checkForUpdates()
+          }
+        })
+        Text($r('app.string.about_update_hint'))
+          .fontSize(Type.micro)
+          .fontColor(Palette.textTertiary)
+          .lineHeight(Type.microLine)
+          .width('100%')
         KeyValueRow({
           label: $r('app.string.about_protocol'),
           value: 'WireGuard / Noise / MagicDNS',

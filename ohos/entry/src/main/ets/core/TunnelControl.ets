@@ -1,20 +1,38 @@
 // UI 侧对 VPN 扩展的启停封装。
-//
 import { vpnExtension } from '@kit.NetworkKit'
 import { Want } from '@kit.AbilityKit'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { storageUtils } from './StorageUtils'
+import { tr } from '../common/Locale'
 
 const BUNDLE_NAME = 'com.arkmesh.client'
 const ABILITY_NAME = 'ArkMeshVpnAbility'
 
-const RESTART_DELAY_MS = 2000
+// stop 成功后延迟 500ms 再 start。
+const RESTART_DELAY_MS = 500
 
 export class TunnelStartError extends Error {
 }
 
 export class TunnelControl {
+  private static operation: Promise<void> = Promise.resolve()
+
+  private static enqueue(task: () => Promise<void>): Promise<void> {
+    const result = TunnelControl.operation.then(task)
+    TunnelControl.operation = result.then(() => undefined, () => undefined)
+    return result
+  }
+
+  static start(): Promise<void> {
+    return TunnelControl.enqueue(() => TunnelControl.startInternal())
+  }
+
+  static stop(): Promise<void> {
+    return TunnelControl.enqueue(() => TunnelControl.stopInternal())
+  }
+
+  // 生成 DNS 安全的设备名称，无法生成时使用默认名。
   static defaultMachineName(): string {
     const raw: string = deviceInfo.marketName !== '' ? deviceInfo.marketName : deviceInfo.productModel
     let out: string = ''
@@ -51,6 +69,7 @@ export class TunnelControl {
     if (ip !== '') {
       return ip
     }
+    // 兼容旧版 exitNode 配置键。
     const legacy = storageUtils.getString('exitNode', '')
     if (legacy !== '') {
       storageUtils.setString('exitNodeIP', legacy)
@@ -89,6 +108,7 @@ export class TunnelControl {
     return s
   }
 
+  // 仅接受 ASCII 域名或 IP 地址。
   static isPlausibleHost(host: string): boolean {
     if (host === '' || host.length > 253) {
       return false
@@ -104,7 +124,7 @@ export class TunnelControl {
     return true
   }
 
-  //
+  // 节点身份按控制面隔离存放。
   static identityDir(filesDir: string, serverUrl: string): string {
     const root = filesDir + '/nodes'
     const host = TunnelControl.extractHost(serverUrl)
@@ -129,6 +149,7 @@ export class TunnelControl {
     return target
   }
 
+  // 删除本机身份；服务端注册记录需在控制台单独移除。
   static eraseIdentity(filesDir: string, serverUrl: string): boolean {
     return TunnelControl.removeTree(TunnelControl.identityDir(filesDir, serverUrl))
   }
@@ -164,25 +185,28 @@ export class TunnelControl {
     return Math.abs(h).toString(36)
   }
 
-  //
-  //
-  static async start(): Promise<void> {
+  // 启动前先停止已有扩展；切换出口节点同样需要重启隧道。
+  private static async startInternal(): Promise<void> {
     const serverUrl = storageUtils.getString('serverUrl', '')
     const authKey = storageUtils.getString('authKey', '')
     // 只有控制面地址是必需的: 预授权密钥留空时走浏览器交互式登录(服务端需开启该能力)。
     if (serverUrl === '') {
-      throw new TunnelStartError('请先在设置里填写控制面地址')
+      throw new TunnelStartError(tr($r('app.string.tunnel_error_no_server')))
     }
     const host = TunnelControl.extractHost(serverUrl)
     if (!TunnelControl.isPlausibleHost(host)) {
-      throw new TunnelStartError('控制面地址格式不对: 只接受 ASCII 域名或 IP(如 headscale.example.com)')
+      throw new TunnelStartError(tr($r('app.string.tunnel_error_invalid_server')))
     }
+    let stopped = false
     try {
-      await TunnelControl.stop()
+      await TunnelControl.stopInternal()
+      stopped = true
     } catch (err) {
-      console.warn('[TunnelControl] stop 失败(继续启动): ' + JSON.stringify(err))
+      console.info('[TunnelControl] 当前没有可停止的扩展, 直接进入启动')
     }
-    await new Promise<void>((resolve) => setTimeout(resolve, RESTART_DELAY_MS))
+    if (stopped) {
+      await new Promise<void>((resolve) => setTimeout(resolve, RESTART_DELAY_MS))
+    }
 
     const want: Want = {
       bundleName: BUNDLE_NAME,
@@ -193,17 +217,18 @@ export class TunnelControl {
         // 设备名称在设置页可改, 改完下次连接生效(headscale 里会跟着改名)
         hostname: TunnelControl.machineName(),
         exitNode: TunnelControl.exitNodeIP(),
+        lowData: storageUtils.getBoolean('lowDataMode', false) ? 1 : 0,
         goTunnel: 1
       }
     }
     try {
       return await vpnExtension.startVpnExtensionAbility(want)
     } catch (err) {
-      throw new Error('启动扩展异常: ' + JSON.stringify(err))
+      throw new Error(tr($r('app.string.tunnel_error_start', JSON.stringify(err))))
     }
   }
 
-  static stop(): Promise<void> {
+  private static stopInternal(): Promise<void> {
     const want: Want = {
       bundleName: BUNDLE_NAME,
       abilityName: ABILITY_NAME
@@ -211,7 +236,7 @@ export class TunnelControl {
     try {
       return vpnExtension.stopVpnExtensionAbility(want)
     } catch (err) {
-      return Promise.reject(new Error('停止扩展异常: ' + JSON.stringify(err)))
+      return Promise.reject(new Error(tr($r('app.string.tunnel_error_stop', JSON.stringify(err)))))
     }
   }
 }

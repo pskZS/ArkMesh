@@ -13,6 +13,7 @@ export interface KeyPair {
   privateKey: string
 }
 
+/** HUKS-backed ECC key storage helper. */
 export class KeyManager {
   private static instance: KeyManager | null = null
   

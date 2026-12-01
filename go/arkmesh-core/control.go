@@ -23,32 +23,6 @@ import (
 	"tailscale.com/tsnet"
 )
 
-type controlStatus struct {
-	State     string        `json:"state"`
-	Backend   string        `json:"backendState,omitempty"`
-	NodeIPs   []string      `json:"nodeIPs,omitempty"`
-	HostName  string        `json:"hostName,omitempty"`
-	DNSName   string        `json:"dnsName,omitempty"`
-	MagicDNS  string        `json:"magicDNSSuffix,omitempty"`
-	Peers     int           `json:"peers"`
-	Online    int           `json:"peersOnline"`
-	PeerList  []peerBrief   `json:"peerList,omitempty"`
-	ExitWant  string        `json:"exitNodeWant,omitempty"`
-	ExitNode  string        `json:"exitNode,omitempty"`
-	ExitNodes []exitNodeOpt `json:"exitNodes,omitempty"`
-	TunFD     int           `json:"tunFd"`
-	TunStats  string        `json:"tunStats,omitempty"`
-	PingBusy  bool          `json:"pingBusy"`
-	Pings     []pingOutcome `json:"pings,omitempty"`
-	PathPings []pingOutcome `json:"pathPings,omitempty"`
-	Health    []string      `json:"health,omitempty"`
-	Error     string        `json:"error,omitempty"`
-	FailKind  string        `json:"failKind,omitempty"`
-	AuthURL   string        `json:"authUrl,omitempty"`
-	ElapsedMS int64         `json:"elapsedMs"`
-	Logs      []string      `json:"logs,omitempty"`
-}
-
 const controlLogKeep = 120
 
 const (
@@ -56,35 +30,108 @@ const (
 	pingTimeout  = 6 * time.Second
 )
 
-type peerBrief struct {
-	IP     string `json:"ip"`
-	Name   string `json:"name,omitempty"`
-	Online bool   `json:"online"`
-}
-
-type exitNodeOpt struct {
-	IP     string `json:"ip"`
-	Name   string `json:"name,omitempty"`
-	Online bool   `json:"online"`
-	Active bool   `json:"active"`
-}
-
-type pingOutcome struct {
-	Target    string `json:"target"`
-	Type      string `json:"type"`
-	OK        bool   `json:"ok"`
-	LatencyMS int64  `json:"latencyMs"`
-	NodeName  string `json:"nodeName,omitempty"`
-	Via       string `json:"via,omitempty"`
-	Error     string `json:"error,omitempty"`
-}
-
+// controlParams 保存最近一次 controlUp 的参数，供 TUN 重挂时复用。
 type controlParams struct {
 	controlURL string
 	authKey    string
 	hostname   string
 	stateDir   string
 	exitNode   string
+}
+
+// controlTunRequest 表示启动前已可用的 VPN fd。
+type controlTunRequest struct {
+	fd  int
+	mtu int
+}
+
+type controlRun struct {
+	generation uint64
+	ctx        context.Context
+}
+
+// trafficSnapshot 保存累计字节数和采样间隔内的平均速率（字节/秒）。
+type trafficSnapshot struct {
+	uploadBytes   uint64
+	downloadBytes uint64
+	uploadBps     uint64
+	downloadBps   uint64
+}
+
+// trafficSampler 串行化状态采样；TUN 字节计数由原子变量保护。
+type trafficSampler struct {
+	mu  sync.Mutex
+	now func() time.Time
+
+	tun           *ohosTun
+	sampledAt     time.Time
+	uploadBytes   uint64
+	downloadBytes uint64
+}
+
+func newTrafficSampler(now func() time.Time) *trafficSampler {
+	return &trafficSampler{now: now}
+}
+
+// sample 在设备切换、计数回退或时钟无效时返回零速率，且不推进基线。
+func (s *trafficSampler) sample(tunDev *ohosTun) trafficSnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if tunDev == nil {
+		s.tun = nil
+		s.sampledAt = time.Time{}
+		s.uploadBytes = 0
+		s.downloadBytes = 0
+		return trafficSnapshot{}
+	}
+
+	current := trafficSnapshot{
+		// Read: 设备 -> 隧道；Write: 隧道 -> 设备。
+		uploadBytes:   tunDev.outBytes.Load(),
+		downloadBytes: tunDev.inBytes.Load(),
+	}
+	now := s.now()
+	if s.tun != tunDev || current.uploadBytes < s.uploadBytes || current.downloadBytes < s.downloadBytes {
+		s.tun = tunDev
+		s.sampledAt = now
+		s.uploadBytes = current.uploadBytes
+		s.downloadBytes = current.downloadBytes
+		return current
+	}
+
+	elapsed := now.Sub(s.sampledAt)
+	if elapsed <= 0 {
+		return current
+	}
+	current.uploadBps = sampledBytesPerSecond(current.uploadBytes-s.uploadBytes, elapsed)
+	current.downloadBps = sampledBytesPerSecond(current.downloadBytes-s.downloadBytes, elapsed)
+	s.sampledAt = now
+	s.uploadBytes = current.uploadBytes
+	s.downloadBytes = current.downloadBytes
+	return current
+}
+
+func sampledBytesPerSecond(delta uint64, elapsed time.Duration) uint64 {
+	if elapsed <= 0 {
+		return 0
+	}
+	rate := float64(delta) / elapsed.Seconds()
+	if rate >= float64(^uint64(0)) {
+		return ^uint64(0)
+	}
+	return uint64(rate)
+}
+
+// beginControlRunLocked 作废旧任务并创建新的可取消上下文；调用方必须持有 ctlMu。
+func beginControlRunLocked() controlRun {
+	if ctlCancel != nil {
+		ctlCancel()
+	}
+	ctlRunGen++
+	ctx, cancel := context.WithCancel(context.Background())
+	ctlCancel = cancel
+	return controlRun{generation: ctlRunGen, ctx: ctx}
 }
 
 var (
@@ -97,10 +144,17 @@ var (
 	ctlParams  controlParams
 	ctlTunFD   = -1
 	ctlTun     *ohosTun
+	ctlTraffic = newTrafficSampler(time.Now)
+
+	// 异步任务只能写回自己的运行代次，过期任务不得发布控制面或 TUN。
+	ctlRunGen   uint64
+	ctlCancel   context.CancelFunc
+	ctlAttachWG sync.WaitGroup
 
 	ctlPings    []pingOutcome
 	ctlPingBusy bool
 
+	// ctlPathPings 单独保存 disco ping 的路径结果，不混入数据面判定。
 	ctlPathPings []pingOutcome
 )
 
@@ -116,48 +170,80 @@ func coreLog(format string, args ...any) {
 	ctlMu.Unlock()
 }
 
-//
+// controlUp 异步启动 tsnet；exitNode 非空时选择出口节点，空串表示仅连接 tailnet。
 func controlUp(controlURL, authKey, hostname, stateDir, exitNode string) error {
-	if exitNode != "" {
-		if _, err := netip.ParseAddr(exitNode); err != nil {
-			return fmt.Errorf("出口节点地址 %q 无效: %w", exitNode, err)
-		}
-	}
-
-	ctlMu.Lock()
-	if ctlState == "starting" || ctlState == "up" || ctlState == "reattaching" {
-		ctlMu.Unlock()
-		return fmt.Errorf("控制面已在运行 (state=%s)", ctlState)
-	}
-	ctlState = "starting"
-	ctlErr = ""
-	ctlStarted = time.Now()
-	ctlLogs = nil
-	ctlParams = controlParams{
+	return controlUpInternal(controlParams{
 		controlURL: controlURL,
 		authKey:    authKey,
 		hostname:   hostname,
 		stateDir:   stateDir,
 		exitNode:   exitNode,
+	}, nil)
+}
+
+// controlUpWithTun 在首次 Up 前挂入预建 VPN fd，跳过无 TUN 注册和重建。
+func controlUpWithTun(controlURL, authKey, hostname, stateDir, exitNode string, fd, mtu int) error {
+	return controlUpInternal(controlParams{
+		controlURL: controlURL,
+		authKey:    authKey,
+		hostname:   hostname,
+		stateDir:   stateDir,
+		exitNode:   exitNode,
+	}, &controlTunRequest{fd: fd, mtu: mtu})
+}
+
+// beginControlUp 校验参数并初始化两代启动路径共用的控制面状态。
+func beginControlUp(p controlParams, tunReq *controlTunRequest) (controlRun, error) {
+	if p.exitNode != "" {
+		if _, err := netip.ParseAddr(p.exitNode); err != nil {
+			return controlRun{}, fmt.Errorf("出口节点地址 %q 无效: %w", p.exitNode, err)
+		}
 	}
+	if tunReq != nil && tunReq.fd < 0 {
+		return controlRun{}, fmt.Errorf("无效的 VPN fd=%d", tunReq.fd)
+	}
+
+	ctlMu.Lock()
+	if ctlState == "starting" || ctlState == "up" || ctlState == "reattaching" {
+		state := ctlState
+		ctlMu.Unlock()
+		return controlRun{}, fmt.Errorf("控制面已在运行 (state=%s)", state)
+	}
+	ctlState = "starting"
+	ctlErr = ""
+	ctlStarted = time.Now()
+	ctlLogs = nil
+	run := beginControlRunLocked()
+	ctlParams = p
 	ctlTunFD = -1
+	if tunReq != nil {
+		ctlTunFD = tunReq.fd
+	}
 	ctlTun = nil
 	ctlPings = nil
 	ctlPathPings = nil
 	ctlMu.Unlock()
+	return run, nil
+}
+
+func controlUpInternal(p controlParams, tunReq *controlTunRequest) error {
+	run, err := beginControlUp(p, tunReq)
+	if err != nil {
+		return err
+	}
 
 	coreLog("启动 tsnet: control=%s host=%s dir=%s authKey=%s exitNode=%s",
-		maskURL(controlURL), hostname, stateDir, maskSecret(authKey), orNone(exitNode))
+		maskURL(p.controlURL), p.hostname, p.stateDir, maskSecret(p.authKey), orNone(p.exitNode))
 	coreLog("GOMAXPROCS=%d NumCPU=%d GODEBUG=%q",
 		runtime.GOMAXPROCS(0), runtime.NumCPU(), os.Getenv("GODEBUG"))
 
 	logInterfaceTable()
-	prepareDNSAndLogs(stateDir)
+	prepareDNSAndLogs(p.stateDir)
 
 	netns.SetEnabled(false)
 	coreLog("netns 已禁用: 不再对 socket 设 SO_BINDTODEVICE")
 	go func() {
-		ctlHost := controlHost(controlURL)
+		ctlHost := controlHost(p.controlURL)
 		for _, line := range diagnoseDialPath(ctlHost, "443") {
 			coreLog("拨号诊断 %s", line)
 		}
@@ -167,53 +253,92 @@ func controlUp(controlURL, authKey, hostname, stateDir, exitNode string) error {
 		coreLog("Noise 诊断 %s", noiseHandshakeProbe(ctlHost))
 	}()
 
-	srv := &tsnet.Server{
-		Dir:        stateDir,
-		ControlURL: controlURL,
-		AuthKey:    authKey,
-		Hostname:   hostname,
-		Logf:       func(format string, args ...any) { coreLog("tsnet: "+format, args...) },
-		UserLogf:   func(format string, args ...any) { coreLog("user: "+format, args...) },
+	var tdev *ohosTun
+	if tunReq != nil {
+		tdev, err = newControlTun(tunReq.fd, "tun0", tunReq.mtu)
+		if err != nil {
+			wrapped := fmt.Errorf("tun: %w", err)
+			coreLog("包装预建 VPN fd 失败: %v", err)
+			ctlMu.Lock()
+			if ctlRunGen == run.generation {
+				ctlSrv = nil
+				ctlState = "failed"
+				ctlErr = wrapped.Error()
+				ctlTunFD = -1
+				ctlTun = nil
+			}
+			ctlMu.Unlock()
+			return wrapped
+		}
+		coreLog("预建 VPN fd 已包装成 tun.Device, 首次 Up 直接使用 TUN")
+
+		ctlMu.Lock()
+		active := ctlRunGen == run.generation
+		if active {
+			ctlTun = tdev
+		}
+		ctlMu.Unlock()
+		if !active {
+			_ = tdev.Close()
+			return nil
+		}
 	}
 
+	srv := newControlServer(p, tdev)
+
 	ctlMu.Lock()
-	ctlSrv = srv
+	active := ctlRunGen == run.generation && (tdev == nil || ctlTun == tdev)
+	if active {
+		ctlSrv = srv
+	}
 	ctlMu.Unlock()
+	if !active {
+		if tdev != nil {
+			_ = tdev.Close()
+		}
+		return nil
+	}
 
-	go bringUp(srv, exitNode)
-
+	go bringUp(run, srv, p.exitNode)
 	return nil
 }
 
-func bringUp(srv *tsnet.Server, exitNode string) {
+func newControlServer(p controlParams, tdev *ohosTun) *tsnet.Server {
+	srv := &tsnet.Server{
+		Dir:        p.stateDir,
+		ControlURL: p.controlURL,
+		AuthKey:    p.authKey,
+		Hostname:   p.hostname,
+		Logf:       func(format string, args ...any) { coreLog("tsnet: "+format, args...) },
+		UserLogf:   func(format string, args ...any) { coreLog("user: "+format, args...) },
+	}
+	// srv.Tun 仅在 tdev 非 nil 时设置，避免接口持有类型化 nil。
+	if tdev != nil {
+		srv.Tun = tdev
+	}
+	return srv
+}
+
+// bringUp 在后台运行 srv.Up 并写回 ctlState/ctlErr。
+func bringUp(run controlRun, srv *tsnet.Server, exitNode string) {
 	timeout := 90 * time.Second
 	if srv.AuthKey == "" {
 		timeout = 5 * time.Minute
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(run.ctx, timeout)
 	defer cancel()
 
-	st, err := srv.Up(ctx)
+	st, err := controlServerUp(srv, ctx)
 	if err != nil {
 		coreLog("Up 失败: %v", err)
-		ctlMu.Lock()
-		if ctlSrv == srv {
-			ctlState = "failed"
-			ctlErr = err.Error()
-		}
-		ctlMu.Unlock()
+		failControlRun(run, srv, err)
 		return
 	}
 
 	if exitNode != "" {
-		if err := applyExitNode(srv, exitNode); err != nil {
+		if err := applyExitNode(run.ctx, srv, exitNode); err != nil {
 			coreLog("设置出口节点 %s 失败: %v", exitNode, err)
-			ctlMu.Lock()
-			if ctlSrv == srv {
-				ctlState = "failed"
-				ctlErr = fmt.Sprintf("出口节点 %s 设置失败: %v", exitNode, err)
-			}
-			ctlMu.Unlock()
+			failControlRun(run, srv, fmt.Errorf("出口节点 %s 设置失败: %v", exitNode, err))
 			return
 		}
 	}
@@ -229,20 +354,47 @@ func bringUp(srv *tsnet.Server, exitNode string) {
 	}
 
 	ctlMu.Lock()
-	if ctlSrv == srv {
+	if ctlRunGen == run.generation && ctlSrv == srv {
 		ctlState = "up"
 	}
 	ctlMu.Unlock()
 }
 
-//
-//
-func applyExitNode(srv *tsnet.Server, ip string) error {
+// failControlRun 写回失败状态；仅当前代次可清理 server/TUN，带 TUN 时同时关闭。
+func failControlRun(run controlRun, srv *tsnet.Server, cause error) {
+	var closeSrv *tsnet.Server
+	var closeTun *ohosTun
+	ctlMu.Lock()
+	if ctlRunGen == run.generation && ctlSrv == srv {
+		ctlState = "failed"
+		ctlErr = cause.Error()
+		if ctlTun != nil {
+			closeSrv = ctlSrv
+			closeTun = ctlTun
+			ctlSrv = nil
+			ctlTun = nil
+			ctlTunFD = -1
+		}
+	}
+	ctlMu.Unlock()
+
+	if closeSrv != nil {
+		if err := closeControlServer(closeSrv); err != nil {
+			coreLog("失败后关闭 tsnet 返回错误(继续): %v", err)
+		}
+	}
+	if closeTun != nil {
+		_ = closeTun.Close()
+	}
+}
+
+// applyExitNode 通过 LocalAPI 将出口节点 IP 写入当前 profile。
+func applyExitNode(parent context.Context, srv *tsnet.Server, ip string) error {
 	addr, err := netip.ParseAddr(ip)
 	if err != nil {
 		return fmt.Errorf("地址无效: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
 	defer cancel()
 	lc, err := srv.LocalClient()
 	if err != nil {
@@ -277,9 +429,21 @@ func firstV4(addrs []netip.Addr) (netip.Addr, bool) {
 	return netip.Addr{}, false
 }
 
-//
-//
-//
+func isPeerHostRoute(route netip.Prefix, addrs []netip.Addr) bool {
+	for _, addr := range addrs {
+		if route == netip.PrefixFrom(addr, addr.BitLen()) {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	closeControlServer = func(srv *tsnet.Server) error { return srv.Close() }
+	newControlTun      = newOHOSTun
+	controlServerUp    = (*tsnet.Server).Up
+)
+
 func controlAttachTun(fd, mtu int) error {
 	if fd < 0 {
 		return fmt.Errorf("无效的 VPN fd=%d", fd)
@@ -297,6 +461,8 @@ func controlAttachTun(fd, mtu int) error {
 		ctlMu.Unlock()
 		return fmt.Errorf("控制面状态为 %q, 无法挂接 TUN", state)
 	}
+	run := beginControlRunLocked()
+	// 先摘掉 ctlSrv，避免并发状态查询访问正在关闭的 server。
 	ctlSrv = nil
 	ctlState = "reattaching"
 	ctlErr = ""
@@ -307,49 +473,69 @@ func controlAttachTun(fd, mtu int) error {
 	ctlPathPings = nil
 	ctlMu.Unlock()
 
+	ctlAttachWG.Add(1)
 	go func() {
-		if old != nil {
-			coreLog("挂接 TUN fd=%d mtu=%d: 关闭旧的无 TUN tsnet", fd, mtu)
-			if err := old.Close(); err != nil {
-				coreLog("旧 tsnet 关闭返回错误(继续): %v", err)
-			}
-		}
+		defer ctlAttachWG.Done()
+		runControlAttachTun(run, fd, mtu, p, old)
+	}()
 
-		tdev, err := newOHOSTun(fd, "tun0", mtu)
-		if err != nil {
-			coreLog("包装 VPN fd 失败: %v", err)
-			ctlMu.Lock()
+	return nil
+}
+
+func runControlAttachTun(run controlRun, fd, mtu int, p controlParams, old *tsnet.Server) {
+	if old != nil {
+		coreLog("挂接 TUN fd=%d mtu=%d: 关闭旧的无 TUN tsnet", fd, mtu)
+		if err := closeControlServer(old); err != nil {
+			coreLog("旧 tsnet 关闭返回错误(继续): %v", err)
+		}
+	}
+
+	// 旧 server 关闭后代次已变化时，不得再创建或发布 TUN。
+	ctlMu.Lock()
+	active := ctlRunGen == run.generation
+	ctlMu.Unlock()
+	if !active {
+		return
+	}
+
+	// 必须在旧 server 关闭后创建 tun.Device，避免继承已关闭设备。
+	tdev, err := newControlTun(fd, "tun0", mtu)
+	if err != nil {
+		coreLog("包装 VPN fd 失败: %v", err)
+		ctlMu.Lock()
+		if ctlRunGen == run.generation {
 			ctlState = "failed"
 			ctlErr = "tun: " + err.Error()
 			ctlTunFD = -1
 			ctlTun = nil
-			ctlMu.Unlock()
-			return
 		}
-		coreLog("VPN fd 已包装成 tun.Device, 带 TUN 重启 tsnet")
-
-		ctlMu.Lock()
-		ctlTun = tdev
 		ctlMu.Unlock()
+		return
+	}
+	coreLog("VPN fd 已包装成 tun.Device, 带 TUN 重启 tsnet")
 
-		srv := &tsnet.Server{
-			Dir:        p.stateDir,
-			ControlURL: p.controlURL,
-			AuthKey:    p.authKey,
-			Hostname:   p.hostname,
-			Tun:        tdev,
-			Logf:       func(format string, args ...any) { coreLog("tsnet: "+format, args...) },
-			UserLogf:   func(format string, args ...any) { coreLog("user: "+format, args...) },
-		}
-
-		ctlMu.Lock()
-		ctlSrv = srv
+	ctlMu.Lock()
+	if ctlRunGen != run.generation {
 		ctlMu.Unlock()
+		_ = tdev.Close()
+		return
+	}
+	ctlTun = tdev
+	ctlMu.Unlock()
 
-		bringUp(srv, p.exitNode)
-	}()
+	srv := newControlServer(p, tdev)
 
-	return nil
+	// 发布前再次核对运行代次和 TUN 对象。
+	ctlMu.Lock()
+	if ctlRunGen != run.generation || ctlTun != tdev {
+		ctlMu.Unlock()
+		_ = tdev.Close()
+		return
+	}
+	ctlSrv = srv
+	ctlMu.Unlock()
+
+	bringUp(run, srv, p.exitNode)
 }
 
 func controlStatusJSON() string {
@@ -367,15 +553,20 @@ func controlStatusJSON() string {
 	exitWant := ctlParams.exitNode
 	ctlMu.Unlock()
 
+	traffic := ctlTraffic.sample(tunDev)
 	out := controlStatus{
-		State:     state,
-		Error:     errMsg,
-		Logs:      logs,
-		TunFD:     tunFD,
-		PingBusy:  pingBusy,
-		Pings:     pings,
-		PathPings: pathPings,
-		ExitWant:  exitWant,
+		State:         state,
+		Error:         errMsg,
+		Logs:          logs,
+		TunFD:         tunFD,
+		UploadBytes:   traffic.uploadBytes,
+		DownloadBytes: traffic.downloadBytes,
+		UploadBps:     traffic.uploadBps,
+		DownloadBps:   traffic.downloadBps,
+		PingBusy:      pingBusy,
+		Pings:         pings,
+		PathPings:     pathPings,
+		ExitWant:      exitWant,
 	}
 
 	if state == "up" && tunDev == nil {
@@ -389,7 +580,7 @@ func controlStatusJSON() string {
 	}
 
 	if srv != nil && (state == "up" || state == "starting") {
-		//
+		// 状态查询限时 2 秒，避免阻塞扩展进程心跳；starting 阶段查询失败不写回 UI。
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		if lc, err := srv.LocalClient(); err == nil {
@@ -399,7 +590,12 @@ func controlStatusJSON() string {
 				out.MagicDNS = st.MagicDNSSuffix
 				out.Health = st.Health
 				out.Peers = len(st.Peer)
+				routeSeen := make(map[string]bool)
+				var latestHandshake time.Time
 				for _, p := range st.Peer {
+					if p.LastHandshake.After(latestHandshake) {
+						latestHandshake = p.LastHandshake
+					}
 					if p.Online {
 						out.Online++
 					}
@@ -410,6 +606,14 @@ func controlStatusJSON() string {
 							Online: p.Online,
 						})
 					}
+					for _, route := range p.AllowedIPs.All() {
+						if route.Bits() == 0 || routeSeen[route.String()] || isPeerHostRoute(route, p.TailscaleIPs) {
+							continue
+						}
+						routeSeen[route.String()] = true
+						out.Routes = append(out.Routes, route.String())
+					}
+					// ExitNodes 仅收录 IPv4 候选，Active 表示当前选中的出口节点。
 					if p.ExitNodeOption {
 						if v4, ok := firstV4(p.TailscaleIPs); ok {
 							out.ExitNodes = append(out.ExitNodes, exitNodeOpt{
@@ -423,6 +627,9 @@ func controlStatusJSON() string {
 							}
 						}
 					}
+				}
+				if !latestHandshake.IsZero() {
+					out.LastHandshakeMS = latestHandshake.UnixMilli()
 				}
 				if st.Self != nil {
 					out.HostName = st.Self.HostName
@@ -461,7 +668,6 @@ func pingType(typ string) tailcfg.PingType {
 }
 
 // pingOne 向单个 peer 发一次隧道内 ping。
-//
 func pingOne(srv *tsnet.Server, ip netip.Addr, pt tailcfg.PingType, timeout time.Duration) pingOutcome {
 	out := pingOutcome{Target: ip.String(), Type: string(pt)}
 
@@ -484,6 +690,7 @@ func pingOne(srv *tsnet.Server, ip netip.Addr, pt tailcfg.PingType, timeout time
 
 	out.NodeName = res.NodeName
 	out.LatencyMS = int64(res.LatencySeconds * 1000)
+	// TSMP 响应不包含端点或 DERP 区域信息。
 	switch {
 	case res.Err != "":
 		out.Error = res.Err
@@ -499,7 +706,7 @@ func pingOne(srv *tsnet.Server, ip netip.Addr, pt tailcfg.PingType, timeout time
 	return out
 }
 
-//
+// controlPingPeers 后台 ping 最多 maxPingPeers 个在线 peer，结果写入 ctlPings。
 func controlPingPeers(typ string) error {
 	pt := pingType(typ)
 
@@ -556,6 +763,7 @@ func controlPingPeers(typ string) error {
 			recordPing(pingOutcome{Type: string(pt), Error: "没有在线 peer 可 ping"})
 		}
 
+		// TSMP 判定后异步探测 disco 路径，结果单独写入 ctlPathPings。
 		if pt == tailcfg.PingTSMP {
 			go probePaths(srv)
 		}
@@ -564,6 +772,7 @@ func controlPingPeers(typ string) error {
 	return nil
 }
 
+// probePaths 并发探测在线 peer 的 disco 路径，结果写入 ctlPathPings。
 func probePaths(srv *tsnet.Server) {
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
@@ -623,8 +832,7 @@ func recordPing(out pingOutcome) {
 	ctlMu.Unlock()
 }
 
-//
-//
+// controlDnsProbe 注入 MagicDNS 查询；name 为空时自动选择本机和在线 peer。
 func controlDnsProbe(name string, timeout time.Duration) string {
 	ctlMu.Lock()
 	tun := ctlTun
@@ -639,6 +847,7 @@ func controlDnsProbe(name string, timeout time.Duration) string {
 		timeout = 3 * time.Second
 	}
 
+	// 状态查询限时 4 秒，用于选择探针目标。
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	lc, err := srv.LocalClient()
@@ -650,6 +859,7 @@ func controlDnsProbe(name string, timeout time.Duration) string {
 		return "ERR Status: " + err.Error()
 	}
 
+	// 源地址必须是本机在 tailnet 中的 IPv4 地址。
 	var selfV4 netip.Addr
 	var selfDNS string
 	if st.Self != nil {
@@ -712,7 +922,14 @@ func formatDNSProbe(name string, r dnsProbeResult) string {
 
 func controlDown() {
 	ctlMu.Lock()
+	// 先作废旧代次并取消 Up，再释放对象，防止旧任务重新发布资源。
+	ctlRunGen++
+	if ctlCancel != nil {
+		ctlCancel()
+		ctlCancel = nil
+	}
 	srv := ctlSrv
+	tun := ctlTun
 	ctlSrv = nil
 	ctlState = "idle"
 	ctlErr = ""
@@ -723,10 +940,14 @@ func controlDown() {
 	ctlMu.Unlock()
 	if srv != nil {
 		coreLog("关闭 tsnet")
-		_ = srv.Close()
+		_ = closeControlServer(srv)
+	}
+	if tun != nil {
+		_ = tun.Close()
 	}
 }
 
+// prepareDNSAndLogs 配置系统 DNS、关闭 logtail，并固定 Noise 443 与日志目录。
 func prepareDNSAndLogs(stateDir string) {
 	dnscache.Get().Forward = &net.Resolver{PreferGo: false}
 	dnscache.SetDebugLoggingEnabled(true)
@@ -746,6 +967,7 @@ func controlHost(controlURL string) string {
 	return u.Hostname()
 }
 
+// logInterfaceTable 注册 OHOS 接口枚举器并记录接口信息。
 func logInterfaceTable() {
 	registerInterfaceGetter()
 	list, err := ohosInterfaceList()
@@ -775,7 +997,7 @@ func maskSecret(s string) string {
 	return s[:4] + "***" + s[len(s)-4:]
 }
 
-//
+// maskURL 去除 URL 的 userinfo，避免凭据进入日志。
 func maskURL(raw string) string {
 	i := strings.Index(raw, "://")
 	if i < 0 {
@@ -802,7 +1024,7 @@ func containsAny(lower string, needles ...string) bool {
 	return false
 }
 
-//
+// classifyFailure 根据错误和日志将失败归类，供 UI 选择提示。
 func classifyFailure(state, errText, backend string, logs []string) string {
 	if state != "failed" {
 		return ""
@@ -818,6 +1040,7 @@ func classifyFailure(state, errText, backend string, logs []string) string {
 	if kind := failureKindOf(errText); kind != "" && kind != "timeout" {
 		return kind
 	}
+	// 无错误线索时从最近 25 行日志中识别失败原因。
 	for i := len(logs) - 1; i >= 0 && i >= len(logs)-25; i-- {
 		if kind := failureKindOf(logs[i]); kind != "" && kind != "timeout" {
 			return kind
@@ -829,6 +1052,7 @@ func classifyFailure(state, errText, backend string, logs []string) string {
 	return "unknown"
 }
 
+// failureKindOf 识别失败类型；认证类优先于网络类。
 func failureKindOf(text string) string {
 	lower := strings.ToLower(text)
 	switch {

@@ -11,6 +11,7 @@ export const LANG_SYSTEM: string = 'default'
 export const LANG_ZH: string = 'zh-CN'
 export const LANG_EN: string = 'en-US'
 
+// 将资源解析为当前语言的字符串。
 export function textOf(context: common.BaseContext | undefined, value: ResourceStr): string {
   if (typeof value === 'string') {
     return value
@@ -39,6 +40,7 @@ export function textOf(context: common.BaseContext | undefined, value: ResourceS
   }
 }
 
+// 应用级资源上下文。
 let appContext: common.Context | undefined = undefined
 
 export function bindLocaleContext(context: common.Context): void {
@@ -50,6 +52,7 @@ export function tr(value: ResourceStr): string {
 }
 
 export class LocaleManager {
+  // 在页面加载前应用已保存的语言。
   static applySaved(): void {
     LocaleManager.write(LocaleManager.saved())
   }
@@ -65,6 +68,7 @@ export class LocaleManager {
 
   private static write(pref: string): void {
     try {
+      // 跟随系统时使用当前系统语言。
       const target: string = pref === LANG_SYSTEM ? i18n.System.getSystemLanguage() : pref
       i18n.System.setAppPreferredLanguage(target)
     } catch (err) {

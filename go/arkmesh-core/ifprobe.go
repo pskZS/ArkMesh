@@ -1,5 +1,6 @@
-package main
+//go:build (linux || openharmony) && cgo
 
+package main
 
 /*
 #include <ifaddrs.h>

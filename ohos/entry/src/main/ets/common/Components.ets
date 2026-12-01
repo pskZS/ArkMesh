@@ -1,7 +1,9 @@
-//
+// ArkMesh 通用组件。
 import { Palette, Type, Space, Radius, Size, Icon, Tone, toneColor, toneIcon } from './Theme'
-import { textOf } from './Locale'
+import { textOf, tr } from './Locale'
 import { DiagItem, DiagStatus, countStatus, parseDiag, sortDiag } from './DiagParser'
+import { immersiveCardMaterial, supportsImmersiveMaterial } from './Material'
+import { deviceInfo } from '@kit.BasicServicesKit'
 
 @Builder
 function EmptySlot() {
@@ -20,8 +22,15 @@ export enum ButtonVariant {
 @Component
 export struct Card {
   @BuilderParam content: () => void = EmptySlot
+  @Prop immersive: boolean = false
+  @State materialSupported: boolean = false
 
-  build() {
+  aboutToAppear(): void {
+    this.materialSupported = this.immersive && supportsImmersiveMaterial()
+  }
+
+  @Builder
+  standardCard() {
     Column({ space: Space.md }) {
       this.content()
     }
@@ -31,6 +40,27 @@ export struct Card {
     .borderRadius(Radius.lg)
     .alignItems(HorizontalAlign.Start)
     .shadow(ShadowStyle.OUTER_DEFAULT_SM)
+  }
+
+  build() {
+    if (deviceInfo.sdkApiVersion >= 26 && this.immersive && this.materialSupported) {
+      if (deviceInfo.apiAvailable('26.0.0')) {
+        Column({ space: Space.md }) {
+          this.content()
+        }
+        .width('100%')
+        .padding(Space.lg)
+        .backgroundColor(Color.Transparent)
+        .borderRadius(Radius.lg)
+        .clip(true)
+        .alignItems(HorizontalAlign.Start)
+        .systemMaterial(immersiveCardMaterial())
+      } else {
+        this.standardCard()
+      }
+    } else {
+      this.standardCard()
+    }
   }
 }
 
@@ -68,20 +98,20 @@ export struct StatusDot {
     Circle()
       .width(Space.sm)
       .height(Space.sm)
-      .fill(toneIcon(this.tone))
+      .foregroundColor(toneIcon(this.tone))
       .accessibilityText(this.label())
   }
 
   private label(): string {
     switch (this.tone) {
       case Tone.Ok:
-        return '正常'
+        return tr($r('app.string.a11y_status_ok'))
       case Tone.Warn:
-        return '注意'
+        return tr($r('app.string.a11y_status_warn'))
       case Tone.Danger:
-        return '异常'
+        return tr($r('app.string.a11y_status_danger'))
       default:
-        return '未激活'
+        return tr($r('app.string.a11y_status_inactive'))
     }
   }
 }
@@ -166,11 +196,15 @@ export struct ActionButton {
   @Prop variant: ButtonVariant = ButtonVariant.Primary
   @Prop loading: boolean = false
   @Prop disabled: boolean = false
+  // 图标随父组件状态更新。
   @Prop symbol: Resource | null = null
+  @State pressed: boolean = false
+  @StorageProp('arkmeshReduceMotion') reduceMotion: boolean = false
   action: () => void = () => {
   }
 
   private bg(): ResourceColor {
+    // 禁用态使用无底主色文字以保持对比度。
     if (this.disabled) {
       return Color.Transparent
     }
@@ -221,7 +255,16 @@ export struct ActionButton {
     .height(Size.buttonHeight)
     .backgroundColor(this.bg())
     .enabled(!this.disabled && !this.loading)
+    .scale({ x: this.pressed && !this.reduceMotion ? 0.98 : 1, y: this.pressed && !this.reduceMotion ? 0.98 : 1 })
+    .animation({ duration: this.reduceMotion ? 0 : 120, curve: Curve.EaseOut })
     .accessibilityText(textOf(this.getUIContext().getHostContext(), this.label))
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.pressed = true
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.pressed = false
+      }
+    })
     .onClick(() => this.action())
   }
 }
@@ -260,7 +303,7 @@ export struct InlineAction {
   }
 }
 
-//
+// 表单字段；密码明文显示 5 秒后自动遮蔽。
 @Component
 export struct FormField {
   @Prop label: ResourceStr = ''
@@ -323,7 +366,7 @@ export struct FormField {
             .fontSize(Size.iconAction)
             .fontColor([Palette.iconSecondary])
             .margin({ right: Space.md })
-            .accessibilityText(this.reveal ? '隐藏密码' : '显示密码')
+            .accessibilityText(tr(this.reveal ? $r('app.string.a11y_hide_password') : $r('app.string.a11y_show_password')))
             .onClick(() => this.toggleReveal())
         }
       }
@@ -352,6 +395,7 @@ export struct FormField {
   }
 }
 
+// 空状态组件。
 @Component
 export struct EmptyState {
   @Prop title: ResourceStr = ''
@@ -443,8 +487,7 @@ struct DiagRow {
   }
 }
 
-//
-//
+// 诊断结果分组；通过项默认折叠。
 @Component
 export struct DiagSection {
   @Prop title: ResourceStr = ''
@@ -477,9 +520,9 @@ export struct DiagSection {
           .fontColor(Palette.textPrimary)
           .layoutWeight(1)
         if (this.failCount() > 0) {
-          Chip({ label: `${this.failCount()} 项异常`, tone: Tone.Danger })
+          Chip({ label: $r('app.string.diag_issue_count', this.failCount()), tone: Tone.Danger })
         } else {
-          Chip({ label: `通过 ${this.passItems().length} 项`, tone: Tone.Ok })
+          Chip({ label: $r('app.string.diag_pass_count', this.passItems().length), tone: Tone.Ok })
         }
       }
       .width('100%')
@@ -502,7 +545,7 @@ export struct DiagSection {
           SymbolGlyph(Icon.pass)
             .fontSize(Size.iconInline)
             .fontColor([toneIcon(Tone.Ok)])
-          Text(this.showPass ? '收起通过项' : `查看通过的 ${this.passItems().length} 项`)
+          Text(this.showPass ? $r('app.string.diag_hide_pass') : $r('app.string.diag_show_pass', this.passItems().length))
             .fontSize(Type.micro)
             .fontColor(Palette.accentText)
           SymbolGlyph(Icon.chevron)
@@ -513,7 +556,7 @@ export struct DiagSection {
         }
         .constraintSize({ minHeight: Size.touchTarget })
         .alignItems(VerticalAlign.Center)
-        .accessibilityText(this.showPass ? '收起通过项' : '查看通过项')
+        .accessibilityText(tr(this.showPass ? $r('app.string.diag_hide_pass') : $r('app.string.diag_show_pass', this.passItems().length)))
         .onClick(() => {
           this.showPass = !this.showPass
         })
@@ -530,6 +573,7 @@ export struct DiagSection {
   }
 }
 
+// 判断是否存在可展示的诊断结果。
 export function hasDiag(raw: string): boolean {
   return raw.trim() !== ''
 }

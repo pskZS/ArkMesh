@@ -8,44 +8,64 @@ export interface NetworkStatus {
   isCellular: boolean
 }
 
-interface NetCap {
-  bearerTypes: number[]
-}
-
-interface NetCapabilityInfo {
-  netCap: NetCap
-}
-
 class NetworkMonitorImpl {
-  private connection: connection.NetConnection | null = null
-  private isMonitoring = false
+  private netConnection: connection.NetConnection | null = null
   private currentStatus: NetworkStatus = {
     isConnected: false,
     netType: 'none',
     isWifi: false,
     isCellular: false
   }
-
+  private currentNetId = 0
+  private initialized = false
   private statusChangeListeners: Array<(status: NetworkStatus) => void> = []
   private disconnectListeners: Array<() => void> = []
   private reconnectListeners: Array<() => void> = []
 
   startMonitoring(): void {
-    if (this.isMonitoring) {
+    if (this.netConnection !== null) {
       return
+    }
+    try {
+      const net = connection.getDefaultNetSync()
+      this.currentNetId = net.netId
+      this.currentStatus.isConnected = net.netId !== 0
+    } catch (err) {
+      this.currentStatus.isConnected = false
     }
 
     try {
-      this.connection = connection.createNetConnection()
-
-      this.connection.on('netAvailable', (data: object) => {
-        console.info('ArkMesh: 网络可用:', JSON.stringify(data))
+      const monitor = connection.createNetConnection()
+      this.netConnection = monitor
+      monitor.on('netAvailable', (net: connection.NetHandle) => {
+        if (this.isVpnNetwork(net)) {
+          return
+        }
+        const changed = this.initialized && net.netId !== this.currentNetId
+        const recovered = this.initialized && !this.currentStatus.isConnected
+        this.initialized = true
+        this.currentNetId = net.netId
         this.currentStatus.isConnected = true
         this.notifyStatusChange()
+        if (changed || recovered) {
+          this.notifyReconnect()
+        }
       })
-
-      this.connection.on('netUnavailable', () => {
-        console.info('ArkMesh: 网络断开')
+      monitor.on('netUnavailable', () => {
+        let defaultNetId = 0
+        try {
+          defaultNetId = connection.getDefaultNetSync().netId
+        } catch (err) {
+          defaultNetId = 0
+        }
+        if (defaultNetId !== 0) {
+          this.currentNetId = defaultNetId
+          this.currentStatus.isConnected = true
+          this.notifyStatusChange()
+          return
+        }
+        this.initialized = true
+        this.currentNetId = 0
         this.currentStatus.isConnected = false
         this.currentStatus.netType = 'none'
         this.currentStatus.isWifi = false
@@ -53,56 +73,61 @@ class NetworkMonitorImpl {
         this.notifyStatusChange()
         this.notifyDisconnect()
       })
-
-      this.connection.on('netCapabilitiesChange', (data: NetCapabilityInfo) => {
-        console.info('ArkMesh: 网络能力变化:', JSON.stringify(data))
-        if (data && data.netCap) {
-          const bearerTypes = data.netCap.bearerTypes
-          this.currentStatus.isWifi = bearerTypes?.includes(0) ?? false
-          this.currentStatus.isCellular = bearerTypes?.includes(1) ?? false
-          this.currentStatus.netType = this.currentStatus.isWifi ? 'wifi' : 
-                                      this.currentStatus.isCellular ? 'cellular' : 'unknown'
-          this.notifyStatusChange()
-
-          if (this.currentStatus.isConnected && !this.currentStatus.isConnected) {
-            this.currentStatus.isConnected = true
-            this.notifyReconnect()
-          }
-        }
-      })
-
-      this.connection.register((err: BusinessError) => {
-        if (err) {
-          console.error('ArkMesh: 网络监听注册失败:', err.message)
+      monitor.on('netCapabilitiesChange', (data: connection.NetCapabilityInfo) => {
+        if (data.netCap.bearerTypes.indexOf(connection.NetBearType.BEARER_VPN) >= 0) {
           return
         }
-        console.info('ArkMesh: 网络监听已注册')
+        const changed = this.initialized && data.netHandle.netId !== this.currentNetId
+        this.initialized = true
+        this.currentNetId = data.netHandle.netId
+        this.currentStatus.isConnected = true
+        const bearers = data.netCap.bearerTypes
+        this.currentStatus.isWifi = bearers.indexOf(connection.NetBearType.BEARER_WIFI) >= 0
+        this.currentStatus.isCellular = bearers.indexOf(connection.NetBearType.BEARER_CELLULAR) >= 0
+        this.currentStatus.netType = this.currentStatus.isWifi ? 'wifi'
+          : (this.currentStatus.isCellular ? 'cellular' : 'other')
+        this.notifyStatusChange()
+        if (changed) {
+          this.notifyReconnect()
+        }
       })
-
-      this.isMonitoring = true
-      console.info('ArkMesh: 网络状态监听已启动')
+      monitor.register((err: BusinessError) => {
+        if (err) {
+          console.error('[NetworkMonitor] 注册失败: ' + err.message)
+          this.netConnection = null
+        }
+      })
     } catch (err) {
-      console.error('ArkMesh: 启动网络监听失败:', err)
+      const e = err as Error
+      console.error('[NetworkMonitor] 启动失败: ' + e.message)
+      this.netConnection = null
     }
   }
 
   stopMonitoring(): void {
-    if (!this.isMonitoring || !this.connection) {
+    const monitor = this.netConnection
+    if (monitor === null) {
       return
     }
-
+    this.netConnection = null
     try {
-      this.connection.unregister((err: BusinessError) => {
+      monitor.unregister((err: BusinessError) => {
         if (err) {
-          console.error('ArkMesh: 网络监听注销失败:', err.message)
-        } else {
-          console.info('ArkMesh: 网络监听已注销')
+          console.error('[NetworkMonitor] 注销失败: ' + err.message)
         }
       })
-      this.connection = null
-      this.isMonitoring = false
     } catch (err) {
-      console.error('ArkMesh: 停止网络监听失败:', err)
+      const e = err as Error
+      console.error('[NetworkMonitor] 注销异常: ' + e.message)
+    }
+  }
+
+  private isVpnNetwork(net: connection.NetHandle): boolean {
+    try {
+      const capabilities = connection.getNetCapabilitiesSync(net)
+      return capabilities.bearerTypes.indexOf(connection.NetBearType.BEARER_VPN) >= 0
+    } catch (err) {
+      return false
     }
   }
 
@@ -123,33 +148,27 @@ class NetworkMonitorImpl {
   }
 
   private notifyStatusChange(): void {
-    this.statusChangeListeners.forEach(listener => {
-      try {
-        listener(this.currentStatus)
-      } catch (err) {
-        console.error('ArkMesh: 网络状态监听回调异常:', err)
-      }
-    })
+    const snapshot: NetworkStatus = {
+      isConnected: this.currentStatus.isConnected,
+      netType: this.currentStatus.netType,
+      isWifi: this.currentStatus.isWifi,
+      isCellular: this.currentStatus.isCellular
+    }
+    for (const listener of this.statusChangeListeners) {
+      listener(snapshot)
+    }
   }
 
   private notifyDisconnect(): void {
-    this.disconnectListeners.forEach(listener => {
-      try {
-        listener()
-      } catch (err) {
-        console.error('ArkMesh: 断网监听回调异常:', err)
-      }
-    })
+    for (const listener of this.disconnectListeners) {
+      listener()
+    }
   }
 
   private notifyReconnect(): void {
-    this.reconnectListeners.forEach(listener => {
-      try {
-        listener()
-      } catch (err) {
-        console.error('ArkMesh: 重连监听回调异常:', err)
-      }
-    })
+    for (const listener of this.reconnectListeners) {
+      listener()
+    }
   }
 }
 

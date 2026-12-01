@@ -1,6 +1,6 @@
-package main
+//go:build linux || openharmony
 
-//
+package main
 
 import (
 	"encoding/binary"
@@ -40,6 +40,7 @@ func registerInterfaceGetter() {
 	netmon.RegisterInterfaceGetter(ohosInterfaceList)
 }
 
+// ohosInterfaceList 优先使用标准库，失败时回退到 ioctl 与 /proc。
 func ohosInterfaceList() ([]netmon.Interface, error) {
 	if ifs, err := net.Interfaces(); err == nil {
 		out := make([]netmon.Interface, len(ifs))
@@ -73,6 +74,7 @@ func ohosInterfaceList() ([]netmon.Interface, error) {
 			}
 			continue
 		}
+		// AltAddrs 必须非 nil。
 		addrs := []net.Addr{}
 		addrs = append(addrs, ipv4Addrs(fd, name)...)
 		addrs = append(addrs, v6[name]...)
@@ -258,6 +260,7 @@ func procNetIfInet6() map[string][]net.Addr {
 			continue
 		}
 		if ip.IsLinkLocalUnicast() || ip.IsLoopback() {
+			// 跳过链路本地和回环 IPv6 地址。
 			continue
 		}
 		name := f[5]

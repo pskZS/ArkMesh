@@ -1,4 +1,4 @@
-//
+// ArkMesh 设计 token 层。
 
 export class Palette {
   // 强调色：跟随系统个性化主题色
@@ -30,6 +30,7 @@ export class Palette {
   static readonly divider: Resource = $r('sys.color.comp_divider')
 }
 
+// 字号刻度（vp）。
 export class Type {
   static readonly title: number = 20
   static readonly section: number = 17
@@ -65,6 +66,7 @@ export class Radius {
   static readonly pill: number = 999
 }
 
+// 尺寸刻度（vp）。
 export class Size {
   static readonly controlHeight: number = 44
   static readonly buttonHeight: number = 48
@@ -73,12 +75,15 @@ export class Size {
   static readonly iconAction: number = 20
   static readonly iconTab: number = 24
   static readonly iconHero: number = 30
+  static readonly logoHero: number = 36
   static readonly iconStatus: number = 40
   // 密码框右侧给眼睛图标留的净空(图标 20 + 左右间距)。
   static readonly fieldIconInset: number = 44
 }
 
+// 系统线性图标。
 export class Icon {
+  // 底部导航
   static readonly tabHome: Resource = $r('sys.symbol.house')
   static readonly tabNodes: Resource = $r('sys.symbol.square_grid_2x2')
   static readonly tabSettings: Resource = $r('sys.symbol.gearshape')
@@ -112,6 +117,7 @@ export class Icon {
   static readonly dns: Resource = $r('sys.symbol.magnifyingglass_circle')
 }
 
+// 语义色调。
 export enum Tone {
   Neutral,
   Accent,

@@ -66,11 +66,11 @@
     },
     {
       "name": "set_server",
-      "value": "Control server"
+      "value": "Server address"
     },
     {
       "name": "set_server_hint",
-      "value": "HTTPS address of your self-hosted Headscale."
+      "value": "Address of a Headscale or compatible server, usually starting with https://."
     },
     {
       "name": "set_authkey",
@@ -82,11 +82,11 @@
     },
     {
       "name": "set_authkey_hint",
-      "value": "Optional. Created in the Headscale console and used once at registration; leave it empty to sign in through the browser instead (the server must allow it)."
+      "value": "Optional. Create it in the server admin page and use it once at registration. Leave it empty to try browser sign-in if the server supports it."
     },
     {
       "name": "set_connection_desc",
-      "value": "Describe the private network you want to join. All three fields are saved together."
+      "value": "Enter the private network you want to join."
     },
     {
       "name": "set_device_name",
@@ -94,7 +94,7 @@
     },
     {
       "name": "set_device_hint",
-      "value": "The name shown in the Headscale console. Applies on the next connection."
+      "value": "The name shown in your network. Applies on the next connection."
     },
     {
       "name": "set_save",
@@ -106,39 +106,39 @@
     },
     {
       "name": "set_self_test",
-      "value": "Local checks"
+      "value": "Connection checks"
     },
     {
       "name": "set_self_test_desc",
-      "value": "Runs the core self-test, the interface probe and the reachability check to your server. The network check can take up to a minute; the UI stays responsive."
+      "value": "Checks this device, the network and the server to help locate connection failures."
     },
     {
       "name": "set_run_self_test",
-      "value": "Run local checks"
+      "value": "Run checks"
     },
     {
       "name": "set_control_test",
-      "value": "Control-plane test"
+      "value": "Server connection test"
     },
     {
       "name": "set_control_test_desc",
-      "value": "Connects the Go core to the control plane without building a VPN. Tells \"cannot reach the control plane\" apart from \"cannot create the VPN\"."
+      "value": "Checks whether the server accepts connections without creating a VPN, separating server issues from tunnel issues."
     },
     {
       "name": "set_run_control_test",
-      "value": "Start control-plane test"
+      "value": "Check server connection"
     },
     {
       "name": "set_dns_test",
-      "value": "MagicDNS lookup"
+      "value": "Private DNS lookup"
     },
     {
       "name": "set_dns_test_desc",
-      "value": "After connecting, tests whether mesh hostnames resolve. Leave the name empty to test your own name and one online peer — the same path a browser would take."
+      "value": "Checks whether device names in your private network resolve. Leave empty to choose a target automatically."
     },
     {
       "name": "set_dns_needs_tunnel",
-      "value": "Run this after connecting: without a tunnel the mesh name cannot resolve anyway."
+      "value": "Run this after connecting. Private network names cannot resolve until the tunnel is up."
     },
     {
       "name": "set_dns_name",
@@ -170,7 +170,7 @@
     },
     {
       "name": "diag_control",
-      "value": "Control plane"
+      "value": "Connecting to server"
     },
     {
       "name": "diag_clear",
@@ -190,7 +190,7 @@
     },
     {
       "name": "about_intro",
-      "value": "ArkMesh is an open-source private-network client for HarmonyOS. It joins your self-hosted Headscale (or any server speaking that protocol) over a WireGuard tunnel and a Noise control plane, giving you peer-to-peer connectivity, MagicDNS resolution and exit-node routing. Devices can register with a pre-auth key or by signing in through your browser (when the server allows it). The interface is available in Simplified Chinese and English."
+      "value": "ArkMesh is an open-source HarmonyOS client for joining a private virtual network. It lets devices reach each other remotely, resolve internal names and use an optional exit node. Devices can register with a pre-auth key or browser sign-in, depending on the server configuration."
     },
     {
       "name": "about_quickstart",
@@ -198,7 +198,7 @@
     },
     {
       "name": "about_step1",
-      "value": "Set the control server address under Connection; the pre-auth key is optional — leave it empty to sign in through your browser"
+      "value": "Set the server address under Connection; leave the key empty to try browser sign-in if supported by the server"
     },
     {
       "name": "about_step2",
@@ -206,11 +206,43 @@
     },
     {
       "name": "about_step3",
-      "value": "To change your exit IP, pick an exit node under Peers"
+      "value": "Optional: to change your public exit, choose an available exit node under Peers"
     },
     {
       "name": "about_version",
       "value": "Version"
+    },
+    {
+      "name": "about_check_update",
+      "value": "Check for updates"
+    },
+    {
+      "name": "about_checking_update",
+      "value": "Checking…"
+    },
+    {
+      "name": "about_update_hint",
+      "value": "Check and install updates through HUAWEI AppGallery."
+    },
+    {
+      "name": "about_update_latest",
+      "value": "You are on the latest version"
+    },
+    {
+      "name": "about_update_network_failed",
+      "value": "Network connection failed. Check your network and try again."
+    },
+    {
+      "name": "about_update_rate_limited",
+      "value": "Too many checks. Please try again later."
+    },
+    {
+      "name": "about_update_failed",
+      "value": "Could not check for updates. Please try again later."
+    },
+    {
+      "name": "about_update_dialog_failed",
+      "value": "Could not open the update dialog. Update in HUAWEI AppGallery."
     },
     {
       "name": "about_protocol",
@@ -218,11 +250,11 @@
     },
     {
       "name": "about_local_only",
-      "value": "Settings and keys stay on this device; nothing is uploaded to any third-party server."
+      "value": "Settings and keys stay on this device and are sent to your configured server when connecting."
     },
     {
       "name": "about_clear_all",
-      "value": "Erase all data"
+      "value": "Erase settings"
     },
     {
       "name": "home_not_connected",
@@ -234,7 +266,7 @@
     },
     {
       "name": "home_configure_hint",
-      "value": "Add the control server address under Settings first"
+      "value": "Add the server address under Settings first"
     },
     {
       "name": "home_connecting",
@@ -274,11 +306,11 @@
     },
     {
       "name": "home_attaching",
-      "value": "Attaching device traffic"
+      "value": "Connecting"
     },
     {
       "name": "home_attaching_desc",
-      "value": "Registered on the network; moving device traffic into the tunnel"
+      "value": "The device has joined the network; establishing the connection"
     },
     {
       "name": "home_needs_login",
@@ -314,7 +346,7 @@
     },
     {
       "name": "home_rebuilding_desc",
-      "value": "Moving device traffic into the tunnel"
+      "value": "Establishing the connection"
     },
     {
       "name": "home_rebuilding_elapsed",
@@ -326,7 +358,7 @@
     },
     {
       "name": "home_starting_desc",
-      "value": "Background process ready, waiting for the tunnel"
+      "value": "The connection service is ready; establishing the tunnel"
     },
     {
       "name": "home_starting_tunnel",
@@ -334,7 +366,11 @@
     },
     {
       "name": "home_starting_tunnel_desc",
-      "value": "Bringing up the background process"
+      "value": "Starting the connection service"
+    },
+    {
+      "name": "home_awaiting_consent",
+      "value": "If the system asked you to allow a VPN connection, tap Allow and it will continue on its own"
     },
     {
       "name": "home_unknown",
@@ -362,7 +398,7 @@
     },
     {
       "name": "home_tunnel_stopped_desc",
-      "value": "The background process has not updated or beaten for %ds; it is gone. Press Connect to recover."
+      "value": "The connection service stopped responding for %ds. Press Connect to recover."
     },
     {
       "name": "home_status_lagging",
@@ -370,15 +406,19 @@
     },
     {
       "name": "home_reason_ext_killed",
-      "value": "the tunnel process was ended by the system"
+      "value": "the connection service was ended by the system"
     },
     {
       "name": "home_reason_no_heartbeat",
-      "value": "the tunnel process stopped beating after %ds"
+      "value": "the connection service stopped responding after %ds"
+    },
+    {
+      "name": "home_reason_no_response",
+      "value": "the connection service did not respond for %ds"
     },
     {
       "name": "home_no_response",
-      "value": "The background process never responded within %ds and did not start. Press Connect again; if it keeps happening, run the local checks under Diagnostics."
+      "value": "The connection service did not respond within %ds. Press Connect again; if this keeps happening, run the connection checks."
     },
     {
       "name": "home_idle_hint",
@@ -387,14 +427,6 @@
     {
       "name": "home_auto_reconnecting",
       "value": "Reconnecting"
-    },
-    {
-      "name": "home_auto_reconnect_desc",
-      "value": "Tunnel dropped (%1$s), reconnect attempt %2$d of %3$d"
-    },
-    {
-      "name": "home_auto_reconnect_failed",
-      "value": "Reconnect failed"
     },
     {
       "name": "home_reconnect_exhausted",
@@ -410,7 +442,7 @@
     },
     {
       "name": "home_reconnect_failed_title",
-      "value": "The tunnel dropped and reconnecting did not help"
+      "value": "The connection dropped and automatic reconnection failed"
     },
     {
       "name": "home_failed_title",
@@ -510,7 +542,7 @@
     },
     {
       "name": "home_no_server_desc",
-      "value": "Add the control server address under Settings → Connection to connect; the pre-auth key is optional."
+      "value": "Add the server address under Settings → Connection to connect; the pre-auth key is optional."
     },
     {
       "name": "home_go_settings",
@@ -518,7 +550,7 @@
     },
     {
       "name": "home_e2e_on",
-      "value": "End-to-end encryption is on"
+      "value": "Tunnel encrypted"
     },
     {
       "name": "node_online",
@@ -554,7 +586,7 @@
     },
     {
       "name": "node_path_derp",
-      "value": "DERP relay %dms"
+      "value": "Relay %dms"
     },
     {
       "name": "node_path_reachable",
@@ -590,7 +622,7 @@
     },
     {
       "name": "node_exit_closing",
-      "value": "Clearing the exit node, reconnecting"
+      "value": "Turning off the exit node and reconnecting"
     },
     {
       "name": "node_exit_switching",
@@ -630,7 +662,7 @@
     },
     {
       "name": "node_exit_needs_tunnel",
-      "value": "The candidate list is only available once connected — connect from Overview first."
+      "value": "Connect to the network before loading exit nodes. Go back to Overview and connect first."
     },
     {
       "name": "node_peers_title",
@@ -682,11 +714,11 @@
     },
     {
       "name": "set_dns_running_detail",
-      "value": "Testing… (in-tunnel query, a few seconds)"
+      "value": "Testing, usually just a few seconds"
     },
     {
       "name": "set_dns_timeout",
-      "value": "Timed out: the background process returned nothing (it may be gone)"
+      "value": "Timed out. The connection may have dropped; try again."
     },
     {
       "name": "set_saved_toast",
@@ -702,7 +734,7 @@
     },
     {
       "name": "set_err_ascii",
-      "value": "Only ASCII host names or IPs, without spaces"
+      "value": "Enter a valid domain name or IP address without spaces"
     },
     {
       "name": "set_ago_now",
@@ -718,39 +750,39 @@
     },
     {
       "name": "set_net_no_server",
-      "value": "No control server configured: network check skipped"
+      "value": "No server address configured: network check skipped"
     },
     {
       "name": "set_net_bad_host",
-      "value": "Malformed address FAIL: only ASCII host names or IPs (e.g. headscale.example.com)"
+      "value": "Invalid address. Enter a valid domain name or IP address."
     },
     {
       "name": "set_err_selftest",
-      "value": "ERR self-test exception: %s"
+      "value": "Self-test failed: %s"
     },
     {
       "name": "set_ctl_need_config",
-      "value": "Control plane FAIL: fill in the server address and pre-auth key first"
+      "value": "Enter the server address first"
     },
     {
       "name": "set_ctl_bad_host",
-      "value": "Control plane FAIL: the server address is malformed — ASCII host or IP only"
+      "value": "Invalid server address. Enter a valid domain name or IP address."
     },
     {
       "name": "set_ctl_started",
-      "value": "Control plane ok: background process requested; see [GoCoreSpike] in the log"
+      "value": "Server connection check requested. The result will appear shortly."
     },
     {
       "name": "set_ctl_start_failed",
-      "value": "Control plane FAIL: could not start the process %s"
+      "value": "Server connection test failed: %s"
     },
     {
       "name": "set_ctl_start_exception",
-      "value": "Control plane FAIL: starting the process threw %s"
+      "value": "Server connection test failed: %s"
     },
     {
       "name": "set_stage_core",
-      "value": "Self-testing the Go core"
+      "value": "Checking the app core"
     },
     {
       "name": "set_stage_ifprobe",
@@ -758,7 +790,7 @@
     },
     {
       "name": "set_stage_net",
-      "value": "Checking reachability (DNS/TCP/TLS/HTTPS, up to a minute)"
+      "value": "Checking the server network, up to a minute"
     },
     {
       "name": "diag_tag_core",
@@ -774,11 +806,135 @@
     },
     {
       "name": "diag_tag_control",
-      "value": "[control plane]"
+      "value": "[server]"
     },
     {
       "name": "diag_tag_dns",
       "value": "[MagicDNS]"
+    },
+    {
+      "name": "probe_timeout",
+      "value": "The check timed out. Please try again later."
+    },
+    {
+      "name": "probe_call_failed",
+      "value": "Check failed: %s"
+    },
+    {
+      "name": "vpn_stage_register",
+      "value": "Device registration"
+    },
+    {
+      "name": "vpn_stage_rebuild",
+      "value": "Connection setup"
+    },
+    {
+      "name": "vpn_stage_fast",
+      "value": "Quick connection"
+    },
+    {
+      "name": "tunnel_error_no_server",
+      "value": "Enter the server address in Settings first"
+    },
+    {
+      "name": "tunnel_error_invalid_server",
+      "value": "Invalid server address. Enter a domain name or IP address, such as headscale.example.com"
+    },
+    {
+      "name": "tunnel_error_start",
+      "value": "Could not start the connection service: %s"
+    },
+    {
+      "name": "tunnel_error_stop",
+      "value": "Could not stop the connection service: %s"
+    },
+    {
+      "name": "vpn_error_no_server",
+      "value": "Enter the server address first"
+    },
+    {
+      "name": "vpn_error_release_failed",
+      "value": "The previous VPN tunnel could not be released. Try again later."
+    },
+    {
+      "name": "vpn_error_server_start",
+      "value": "Could not connect to the server: %s"
+    },
+    {
+      "name": "vpn_error_tun_mount",
+      "value": "Could not start the VPN tunnel: %s"
+    },
+    {
+      "name": "vpn_error_tunnel",
+      "value": "Connection error: %s"
+    },
+    {
+      "name": "vpn_error_tunnel_unreleased",
+      "value": "Connection error: %s; the previous VPN tunnel was not released"
+    },
+    {
+      "name": "vpn_error_fast",
+      "value": "Quick connection failed: %s"
+    },
+    {
+      "name": "vpn_error_status",
+      "value": "Could not read connection status: %s"
+    },
+    {
+      "name": "vpn_timeout",
+      "value": "%1$s did not finish within %2$d seconds: %3$s"
+    },
+    {
+      "name": "vpn_hint_needs_login",
+      "value": "The server requires browser sign-in, but it did not finish in time. You can also try a valid pre-auth key."
+    },
+    {
+      "name": "vpn_hint_auth_rejected",
+      "value": "The server rejected the pre-auth key. It may be invalid, expired or used up; generate a new one on the server."
+    },
+    {
+      "name": "vpn_hint_dns",
+      "value": "Could not resolve the server address. Check the address and the current network."
+    },
+    {
+      "name": "vpn_hint_tls",
+      "value": "Server certificate verification failed. Check that the certificate is valid and trusted by this device."
+    },
+    {
+      "name": "vpn_hint_unreachable",
+      "value": "Could not reach the server. Check the address, port and firewall settings."
+    },
+    {
+      "name": "vpn_hint_wrong_endpoint",
+      "value": "The server is reachable, but the endpoint path is incorrect. Enter the address of a Headscale or compatible server."
+    },
+    {
+      "name": "vpn_hint_exit_node",
+      "value": "The connection is up, but the exit node is not active. Turn off the exit node and reconnect, then check whether the server allows it as an exit."
+    },
+    {
+      "name": "vpn_hint_tun",
+      "value": "Could not start the VPN tunnel. Reconnect; if this keeps happening, restart the device and try again."
+    },
+    {
+      "name": "vpn_hint_no_ip",
+      "value": "The server did not assign a network address. Check the server device limit and access rules."
+    },
+    {
+      "name": "vpn_hint_vpn_create",
+      "value": "The system did not approve the VPN connection. Choose Allow in the system dialog."
+    },
+    {
+      "name": "vpn_hint_timeout",
+      "value": "Registration timed out. Check the network and try again."
+    },
+    {
+      "name": "vpn_error_unknown",
+      "value": "Connection failed: %s"
+    },
+    {
+      "name": "vpn_error_unknown_empty",
+      "value": "Connection failed. Check the diagnostics for details."
     },
     {
       "name": "diag_none_toast",
@@ -806,11 +962,11 @@
     },
     {
       "name": "clear_dialog_title",
-      "value": "Erase all data"
+      "value": "Erase settings"
     },
     {
       "name": "clear_dialog_msg",
-      "value": "This clears the server address, the pre-auth key and the exit-node choice, and it cannot be undone. Current data: %s. Continue?"
+      "value": "This clears the server address, key, exit-node choice, language and diagnostic preferences. Device identity and existing logs are kept. This cannot be undone. Current data: %s. Continue?"
     },
     {
       "name": "btn_cancel",
@@ -818,11 +974,11 @@
     },
     {
       "name": "btn_clear",
-      "value": "Erase"
+      "value": "Erase settings"
     },
     {
       "name": "clear_done_toast",
-      "value": "Data erased"
+      "value": "Settings erased"
     },
     {
       "name": "home_login_waiting",
@@ -850,7 +1006,7 @@
     },
     {
       "name": "set_identity_forget_desc",
-      "value": "Node keys are stored per control server, so joining another network never reuses an earlier session. After forgetting, the next connection is a brand-new device and must register again; the old node record stays on the server until you remove it there."
+      "value": "Device identity is stored per network, so joining another network never reuses an earlier session. After forgetting, the next connection registers as a new device; remove the old record on the server yourself."
     },
     {
       "name": "set_identity_forget_btn",
@@ -867,6 +1023,350 @@
     {
       "name": "set_identity_failed",
       "value": "Could not clear the device identity — try again"
+    },
+    {
+      "name": "card_disconnected",
+      "value": "Disconnected"
+    },
+    {
+      "name": "card_connecting",
+      "value": "Connecting"
+    },
+    {
+      "name": "card_connected",
+      "value": "Connected"
+    },
+    {
+      "name": "card_error",
+      "value": "Error"
+    },
+    {
+      "name": "card_not_connected",
+      "value": "Not assigned"
+    },
+    {
+      "name": "card_exit_off",
+      "value": "Off"
+    },
+    {
+      "name": "home_reason_network_changed",
+      "value": "the device network recovered or changed"
+    },
+    {
+      "name": "home_waiting_network",
+      "value": "No network is available. ArkMesh will reconnect when it recovers."
+    },
+    {
+      "name": "home_reconnect_now",
+      "value": "Reconnecting now because %s"
+    },
+    {
+      "name": "home_reconnect_backoff",
+      "value": "%1$s; retrying in %2$ds"
+    },
+    {
+      "name": "quality_title",
+      "value": "Connection quality"
+    },
+    {
+      "name": "quality_desc",
+      "value": "Measured by the current connection."
+    },
+    {
+      "name": "quality_issue_hint",
+      "value": "Some items may need attention. Ask the local advisor for an explanation."
+    },
+    {
+      "name": "quality_path",
+      "value": "Path"
+    },
+    {
+      "name": "quality_path_direct",
+      "value": "Peer-to-peer"
+    },
+    {
+      "name": "quality_path_derp",
+      "value": "Server relay"
+    },
+    {
+      "name": "quality_path_reachable",
+      "value": "Tunnel reachable"
+    },
+    {
+      "name": "quality_pending",
+      "value": "Waiting for probe"
+    },
+    {
+      "name": "quality_latency",
+      "value": "%d ms"
+    },
+    {
+      "name": "quality_latency_label",
+      "value": "Peer latency"
+    },
+    {
+      "name": "quality_not_tested",
+      "value": "Not tested"
+    },
+    {
+      "name": "quality_dns_ok",
+      "value": "Healthy"
+    },
+    {
+      "name": "quality_dns_issue",
+      "value": "Needs attention"
+    },
+    {
+      "name": "quality_dns_label",
+      "value": "MagicDNS"
+    },
+    {
+      "name": "quality_handshake",
+      "value": "Last peer handshake"
+    },
+    {
+      "name": "quality_handshake_age",
+      "value": "%ds ago"
+    },
+    {
+      "name": "quality_routes",
+      "value": "Subnet routes"
+    },
+    {
+      "name": "quality_ask_advisor",
+      "value": "Analyze connection"
+    },
+    {
+      "name": "profile_title",
+      "value": "Connection profiles"
+    },
+    {
+      "name": "profile_desc",
+      "value": "Choose how to connect. Route changes take effect on the next connection."
+    },
+    {
+      "name": "profile_intranet",
+      "value": "Private network only"
+    },
+    {
+      "name": "profile_intranet_selected",
+      "value": "Private network only · Selected"
+    },
+    {
+      "name": "profile_privacy",
+      "value": "Use an exit node"
+    },
+    {
+      "name": "profile_privacy_selected",
+      "value": "Use an exit node · Selected"
+    },
+    {
+      "name": "profile_low_data",
+      "value": "Reduce background checks"
+    },
+    {
+      "name": "profile_low_data_selected",
+      "value": "Reduce background checks · Selected"
+    },
+    {
+      "name": "profile_need_exit",
+      "value": "Choose an exit node under Peers first"
+    },
+    {
+      "name": "profile_applied",
+      "value": "Connection option applied; takes effect on the next connection"
+    },
+    {
+      "name": "advisor_title",
+      "value": "Connection diagnostics"
+    },
+    {
+      "name": "advisor_desc",
+      "value": "Analyzes only redacted local state. No logs, keys or peer details are uploaded."
+    },
+    {
+      "name": "advisor_entry",
+      "value": "Understand speed, drops and exits"
+    },
+    {
+      "name": "advisor_speed",
+      "value": "Why is the connection or network slow?"
+    },
+    {
+      "name": "advisor_failure",
+      "value": "Why can't I connect?"
+    },
+    {
+      "name": "advisor_exit",
+      "value": "Which exit and routes am I using?"
+    },
+    {
+      "name": "advisor_no_status",
+      "value": "There is no status to analyze yet. Connect once or run local checks first."
+    },
+    {
+      "name": "advisor_not_connected",
+      "value": "The tunnel is not ready. Check the connection stage or failure on Overview."
+    },
+    {
+      "name": "advisor_failure_none",
+      "value": "There is no current connection failure. For an earlier drop, check the event log under Diagnostics."
+    },
+    {
+      "name": "advisor_failure_auth",
+      "value": "The server did not accept this sign-in. Sign in through the browser again or use a valid pre-auth key."
+    },
+    {
+      "name": "advisor_failure_network",
+      "value": "The server cannot be reached. Check the server address, protocol and port, and whether its certificate is valid."
+    },
+    {
+      "name": "advisor_failure_tunnel",
+      "value": "The server responded, but the VPN tunnel or exit setup did not apply. Turn off the exit node and reconnect, then check whether the server allows that node as an exit."
+    },
+    {
+      "name": "advisor_failure_unknown",
+      "value": "The current state is not enough to identify a cause. Run diagnostics and inspect the original error."
+    },
+    {
+      "name": "advisor_speed_dns",
+      "value": "The tunnel is up, but private DNS is unhealthy. Try the node IP first, then check the server DNS settings."
+    },
+    {
+      "name": "advisor_speed_health",
+      "value": "The connection reported warnings. Address the items below and test again."
+    },
+    {
+      "name": "advisor_speed_derp",
+      "value": "The current path uses a server relay at about %d ms. A relay may add latency; checking both networks and firewalls may restore a direct path."
+    },
+    {
+      "name": "advisor_speed_direct",
+      "value": "The path is peer-to-peer at about %d ms and looks healthy. Check the physical network or peer load if it still feels slow."
+    },
+    {
+      "name": "advisor_speed_latency",
+      "value": "The path works, but latency is about %d ms. Try a closer exit node or check the underlying network."
+    },
+    {
+      "name": "advisor_speed_reachable",
+      "value": "The node is reachable at about %d ms. It is not yet clear whether the path is direct or relayed."
+    },
+    {
+      "name": "advisor_speed_unknown",
+      "value": "There are not enough test results yet. Wait for automatic checks or run latency and DNS tests manually."
+    },
+    {
+      "name": "advisor_exit_off",
+      "value": "No exit node is active, which is best for private-network-only access. %d subnet routes are installed."
+    },
+    {
+      "name": "advisor_exit_on",
+      "value": "All traffic exits through %1$s, with %2$d additional subnet routes. Clear the exit node for direct internet access."
+    },
+    {
+      "name": "unsaved_title",
+      "value": "Discard unsaved changes?"
+    },
+    {
+      "name": "unsaved_message",
+      "value": "Going back will not save the edits you just made."
+    },
+    {
+      "name": "unsaved_discard",
+      "value": "Discard"
+    },
+    {
+      "name": "a11y_status_ok",
+      "value": "Normal"
+    },
+    {
+      "name": "a11y_status_warn",
+      "value": "Attention"
+    },
+    {
+      "name": "a11y_status_danger",
+      "value": "Error"
+    },
+    {
+      "name": "a11y_status_inactive",
+      "value": "Inactive"
+    },
+    {
+      "name": "a11y_hide_password",
+      "value": "Hide password"
+    },
+    {
+      "name": "a11y_show_password",
+      "value": "Show password"
+    },
+    {
+      "name": "diag_issue_count",
+      "value": "%d issues"
+    },
+    {
+      "name": "diag_pass_count",
+      "value": "%d passed"
+    },
+    {
+      "name": "diag_hide_pass",
+      "value": "Hide passed checks"
+    },
+    {
+      "name": "diag_show_pass",
+      "value": "Show %d passed checks"
+    },
+    {
+      "name": "node_copy_address",
+      "value": "Copy peer address"
+    },
+    {
+      "name": "quality_session",
+      "value": "Session traffic"
+    },
+    {
+      "name": "card_download",
+      "value": "Download"
+    },
+    {
+      "name": "card_upload",
+      "value": "Upload"
+    },
+    {
+      "name": "card_session",
+      "value": "Session %s"
+    },
+    {
+      "name": "card_control_name",
+      "value": "ArkMesh Control"
+    },
+    {
+      "name": "card_control_desc",
+      "value": "Live traffic with quick connection and exit-node controls"
+    },
+    {
+      "name": "card_direct",
+      "value": "No exit"
+    },
+    {
+      "name": "card_choose_exit",
+      "value": "Choose exit node"
+    },
+    {
+      "name": "card_exit_list_hide",
+      "value": "Hide exit nodes"
+    },
+    {
+      "name": "card_working",
+      "value": "Working…"
+    },
+    {
+      "name": "card_download_speed",
+      "value": "Down %s"
+    },
+    {
+      "name": "card_upload_speed",
+      "value": "Up %s"
     }
   ]
 }

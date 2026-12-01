@@ -36,6 +36,7 @@ struct WireGuardHandshakeState {
     bool complete;
 };
 
+// ChaCha20-Poly1305 helper; the 16-byte authentication tag is appended to ciphertext.
 static bool chacha20poly1305_encrypt(const uint8_t* key, const uint8_t* nonce,
                                       const uint8_t* plaintext, size_t plaintextLen,
                                       const uint8_t* ad, size_t adLen,

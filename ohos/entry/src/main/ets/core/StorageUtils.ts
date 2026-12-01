@@ -14,6 +14,12 @@ class StorageUtilsImpl {
     }
   }
 
+  reload(context: any): void {
+    this.pref = null
+    this.initialized = false
+    this.init(context)
+  }
+
   private ensureInit(): preferences.Preferences | null {
     return this.pref
   }

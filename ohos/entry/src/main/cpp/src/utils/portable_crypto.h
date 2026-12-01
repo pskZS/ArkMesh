@@ -3,7 +3,6 @@
 
 // Self-contained cryptographic primitives for ArkMesh.
 //
-//
 //   * SHA-256                - FIPS 180-4
 //   * HMAC-SHA-256           - RFC 2104
 //   * HKDF-SHA-256           - RFC 5869

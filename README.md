@@ -10,18 +10,19 @@
 
 ### 项目简介
 
-ArkMesh 是一款专为 HarmonyOS NEXT 设计的开源 VPN 客户端，连接您自建的 [Headscale](https://github.com/juanfont/headscale) 服务器，让手机、平板与电脑组成同一个私有网络。
+ArkMesh 是一款专为 HarmonyOS NEXT 设计的开源 VPN 客户端，可让设备接入自行部署或单位提供的 [Headscale](https://github.com/juanfont/headscale) 服务，组成同一个私有网络。
 
-它复用 Tailscale 开源客户端库（`tailscale.com`）提供的协议实现——WireGuard 数据面 + Noise 控制面（TS2021），因此能与 Headscale 及其他兼容该协议的控制服务器互操作。ArkMesh 本身是独立项目，与 Tailscale Inc. 无隶属、赞助或背书关系（详见[商标声明](#商标与免责)）。
+它复用 Tailscale 开源客户端库（`tailscale.com`）提供的协议实现，并与 Headscale 及其他兼容服务互操作。ArkMesh 本身是独立项目，与 Tailscale Inc. 无隶属、赞助或背书关系（详见[商标声明](#商标与免责)）。
 
 > 注册设备可以用服务端下发的**预授权密钥**，也可以把密钥留空、改在**浏览器里完成登录**（需服务端允许该注册方式）。界面支持简体中文与 English，可跟随系统或在设置里手动切换。
 
 ### 功能特性
 
-- **自建服务器** — 连接您自建的 Headscale 服务器，服务端地址、密钥与节点策略都由您掌控
-- **WireGuard 隧道** — 端到端加密；无法直连时按服务端下发的 DERP 配置中继转发，中继只见到加密包
-- **Noise 控制面（TS2021）** — 与 Headscale 之间的注册与密钥协商，要求服务端支持 capver ≥ 113
-- **STUN / NAT 穿透** — 自动探测公网端点，优先建立 P2P 直连
+- **私有网络连接** — 接入自行部署或单位提供的 Headscale 服务，设备之间可远程互访
+- **加密隧道** — 节点间通信加密；无法直连时按服务器配置通过中继转发
+- **内网域名解析** — 支持 MagicDNS，可用名称访问私有网络设备（受鸿蒙分流 DNS 限制）
+- **可选出口节点** — 需要时让流量从指定节点访问公网
+- **STUN / NAT 穿透** — 自动探测公网端点，优先建立点对点直连
 - **节点管理** — 实时查看网络中所有设备的在线状态与连接信息
 - **两种注册方式** — 预授权密钥快速注册；留空密钥则交给浏览器登录
 - **节点身份按网络隔离** — 换一个控制面就是一台新设备，不会复用上次登录留下的身份；也可以随时"忘记本机身份"
@@ -29,7 +30,7 @@ ArkMesh 是一款专为 HarmonyOS NEXT 设计的开源 VPN 客户端，连接您
 - **失败会说明原因** — 给出可照做的下一步，并附可复制的诊断细节与事件流水
 - **断线自愈** — 后台进程被系统回收时自动重连（最多 3 次）并说明发生了什么
 - **Exit Node** — 支持将流量经指定节点路由出站
-- **后台保活** — VPN 连接持久化，切换应用不断线
+- **后台连接** — 支持后台维持连接；进程被系统回收后尝试自动重连，失败时提示手动恢复
 - **多设备适配** — 支持手机、平板、2in1 设备
 - **零遥测** — 不内置统计、广告或崩溃上报 SDK；日志只写本机
 
@@ -195,22 +196,23 @@ Tailscale、Headscale、WireGuard、HarmonyOS、OpenSSL 及各自项目的标志
 
 ### Overview
 
-ArkMesh is an open-source Mesh VPN client for **HarmonyOS NEXT** that connects to a self-hosted [Headscale](https://github.com/juanfont/headscale) server, letting your phone, tablet and computers share one private network.
+ArkMesh is an open-source VPN client for **HarmonyOS NEXT** that joins a self-hosted or organization-provided [Headscale](https://github.com/juanfont/headscale) service, letting your devices share one private network.
 
-It reuses the protocol implementation from the open-source `tailscale.com` client library — WireGuard data plane plus the Noise (TS2021) control plane — so it interoperates with Headscale and other servers speaking that protocol. ArkMesh is an independent project and is not sponsored by or endorsed by Tailscale Inc. (see [Trademarks](#trademarks)).
+It reuses the protocol implementation from the open-source `tailscale.com` client library and interoperates with Headscale and compatible servers. ArkMesh is an independent project and is not sponsored by or endorsed by Tailscale Inc. (see [Trademarks](#trademarks)).
 
 Devices register with a pre-auth key or, leaving the key empty, by signing in through your browser (when the server allows that). The interface follows the system language and can also be switched manually between Simplified Chinese and English.
 
 ### Key Features
 
-- Connect to your own Headscale server — you control the endpoint, keys and node policy
-- WireGuard end-to-end encryption; when a direct link fails, encrypted packets are relayed through DERP as configured by your server
-- Noise (TS2021) control plane — registration and key exchange, needs capver ≥ 113
-- STUN / NAT traversal, direct P2P preferred
+- Join a private network — use a self-hosted or organization-provided Headscale service
+- Encrypted tunnels — traffic is encrypted between nodes and relayed when a direct link is unavailable
+- Private DNS — resolve device names with MagicDNS, subject to HarmonyOS split-DNS limitations
+- Optional exit nodes — route internet traffic through a selected node when needed
+- STUN / NAT traversal, direct peer-to-peer preferred
 - Real-time node status monitoring
 - Pre-auth keys for quick device enrolment
 - Exit Node routing
-- Background VPN persistence across app switches
+- Background connections with automatic reconnection when the system reclaims the service
 - Zero telemetry — no analytics, advertising or crash-reporting SDK; logs stay on the device
 - Two ways to register — pre-auth key, or browser sign-in
 - Node identity is isolated per control server, with a "forget this device" escape hatch

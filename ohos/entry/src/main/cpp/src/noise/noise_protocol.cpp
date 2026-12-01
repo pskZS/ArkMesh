@@ -65,6 +65,7 @@ bool NoiseProtocol::initialize(const std::vector<uint8_t>& privateKey) {
 }
 
 std::vector<uint8_t> NoiseProtocol::initiateHandshake() {
+    // 首消息包含 32 字节公钥。
     std::vector<uint8_t> message;
     message.reserve(PUBLIC_KEY_SIZE);
     message.insert(message.end(), pImpl->publicKey.begin(), pImpl->publicKey.end());

@@ -78,6 +78,7 @@ func probeDNS(host string, timeout time.Duration) string {
 	return fmt.Sprintf("dns ok(%dms) %s -> %s", el, host, strings.Join(addrs, ","))
 }
 
+// probeDNSResolvers 对比 Go 与系统解析器的结果。
 func probeDNSResolvers(host string, timeout time.Duration) string {
 	type result struct {
 		ips []string
@@ -160,6 +161,7 @@ func probeHTTP(host string, timeout time.Duration) string {
 	return fmt.Sprintf("http ok %d %s body=%q", resp.StatusCode, resp.Header.Get("Server"), snippet)
 }
 
+// runNetCheck 执行 Headscale 网络连通性检查。
 func runNetCheck(host string) []string {
 	const t = 8 * time.Second
 	return []string{

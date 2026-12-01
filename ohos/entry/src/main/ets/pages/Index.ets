@@ -3,11 +3,36 @@ import { NodesView } from '../view/NodesView'
 import { SettingsView } from '../view/SettingsView'
 import { Palette, Type, Space, Size, Icon } from '../common/Theme'
 import { textOf } from '../common/Locale'
+import { immersiveTabMaterial, supportsImmersiveMaterial } from '../common/Material'
+import { deviceInfo } from '@kit.BasicServicesKit'
+import { clearHomeReturn, consumeProgrammaticTab } from '../common/UiBus'
 
 @Entry
 @Component
 struct Index {
   @State activeTab: number = 0
+  // 设置二级页打开时禁用主页 Tab 手势。
+  @StorageProp('arkmeshSubPageOpen') subPageOpen: boolean = false
+  @StorageProp('arkmeshReduceMotion') reduceMotion: boolean = false
+  @State materialSupported: boolean = false
+  @StorageProp('arkmeshHomeTab') @Watch('goHome') homeTabToken: number = 0
+
+  private goHome(): void {
+    if (this.homeTabToken > 0) {
+      this.activeTab = 0
+    }
+  }
+
+  private changeTab(index: number): void {
+    if (!consumeProgrammaticTab()) {
+      clearHomeReturn()
+    }
+    this.activeTab = index
+  }
+
+  aboutToAppear(): void {
+    this.materialSupported = supportsImmersiveMaterial()
+  }
 
   private symbolOf(index: number): Resource {
     if (index === 1) {
@@ -45,30 +70,61 @@ struct Index {
     .accessibilityText(textOf(this.getUIContext().getHostContext(), this.labelOf(index)))
   }
 
-  build() {
-    Tabs({ barPosition: BarPosition.End, index: this.activeTab }) {
-      TabContent() {
-        HomeView({ activeTab: $activeTab })
-      }
-      .tabBar(this.tabBar(0))
-
-      TabContent() {
-        NodesView({ tabVisible: this.activeTab === 1 })
-      }
-      .tabBar(this.tabBar(1))
-
-      TabContent() {
-        SettingsView({ tabVisible: this.activeTab === 2 })
-      }
-      .tabBar(this.tabBar(2))
+  @Builder
+  tabPages() {
+    TabContent() {
+      HomeView({ activeTab: $activeTab })
     }
-    .scrollable(false)
-    .animationDuration(200)
+    .tabBar(this.tabBar(0))
+
+    TabContent() {
+      NodesView({ tabVisible: this.activeTab === 1 })
+    }
+    .tabBar(this.tabBar(1))
+
+    TabContent() {
+      SettingsView({ tabVisible: this.activeTab === 2 })
+    }
+    .tabBar(this.tabBar(2))
+  }
+
+  @Builder
+  standardTabs() {
+    Tabs({ barPosition: BarPosition.End, index: this.activeTab }) {
+      this.tabPages()
+    }
+    .scrollable(!this.subPageOpen)
+    .edgeEffect(EdgeEffect.Spring)
+    .animationDuration(this.reduceMotion ? 0 : 200)
     .barBackgroundColor(Palette.card)
     .divider({ strokeWidth: 0.5, color: Palette.divider })
     .backgroundColor(Palette.page)
     .onChange((index: number) => {
-      this.activeTab = index
+      this.changeTab(index)
     })
+  }
+
+  build() {
+    if (deviceInfo.sdkApiVersion >= 26 && this.materialSupported) {
+      if (deviceInfo.apiAvailable('26.0.0')) {
+        Tabs({ barPosition: BarPosition.End, index: this.activeTab }) {
+          this.tabPages()
+        }
+        .scrollable(!this.subPageOpen)
+        .edgeEffect(EdgeEffect.Spring)
+        .animationDuration(this.reduceMotion ? 0 : 200)
+        .barBackgroundColor(Color.Transparent)
+        .barFloatingStyle({ systemMaterial: immersiveTabMaterial() })
+        .divider({ strokeWidth: 0.5, color: Palette.divider })
+        .backgroundColor(Palette.page)
+        .onChange((index: number) => {
+          this.changeTab(index)
+        })
+      } else {
+        this.standardTabs()
+      }
+    } else {
+      this.standardTabs()
+    }
   }
 }

@@ -11,14 +11,23 @@
       "2in1"
     ],
     "pages": "$profile:main_pages",
+    "metadata": [
+      {
+        "name": "ohos.arkui.UIMaterial.state",
+        "value": "default"
+      }
+    ],
     "abilities": [
       {
         "name": "EntryAbility",
         "srcEntry": "./ets/entryability/EntryAbility.ets",
         "description": "$string:EntryAbility_desc",
-        "icon": "$media:startIcon",
+        // 桌面图标走 AppScope 那张满幅 PNG, 由系统统一切形状; startIcon.svg 是带透明边的
+        // 矢量图, 放进桌面图标位上真机实测直接不显示。
+        "icon": "$media:app_icon",
         "label": "$string:EntryAbility_label",
-        "startWindowIcon": "$media:startIcon",
+        // 启动窗口的图标不会被系统切角, 所以要自带圆角和留白 —— 那张是预渲染好的 PNG。
+        "startWindowIcon": "$media:launchIcon",
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
         "backgroundModes": [
@@ -42,6 +51,19 @@
         "srcEntry": "./ets/vpn/ArkMeshVpnAbility.ets",
         "description": "$string:ArkMeshVpnAbility_desc",
         "type": "vpn"
+      },
+      {
+        "name": "ArkMeshFormAbility",
+        "srcEntry": "./ets/form/ArkMeshFormAbility.ets",
+        "label": "$string:EntryAbility_label",
+        "description": "$string:EntryAbility_desc",
+        "type": "form",
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config"
+          }
+        ]
       }
     ],
     "requestPermissions": [

@@ -97,6 +97,7 @@ public:
         
         std::string machinePublicKey = keyManager->getMachinePublicKeyBase64();
 
+        // RegisterRequest 同时需要 MachineKey 和 NodeKey。
         KeyPair nodeKey = keyManager->loadNodeKey();
         if (nodeKey.publicKey.empty()) {
             LOGI("ArkMeshCore", "Generating new node key...");

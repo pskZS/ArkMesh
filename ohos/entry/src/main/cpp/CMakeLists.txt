@@ -93,14 +93,6 @@ endif()
 set(ARKMESH_SOURCES
     napi_init.cpp
     src/bridge/go_probe.cpp
-    src/key/key_manager.cpp
-    src/noise/noise_protocol.cpp
-    src/wireguard/wireguard_tunnel.cpp
-    src/api/headscale_client.cpp
-    src/stun/stun_client.cpp
-    src/utils/crypto_utils.cpp
-    src/utils/portable_crypto.cpp
-    arkmesh_core.cpp
 )
 
 if(NOT HAS_OPENSSL)
@@ -144,7 +136,7 @@ else()
     )
 endif()
 
-# === Go 运行时桥接库 (spike) ===
+# === ArkMesh Go 核心库 ===
 # 仅 arm64 提供预编译产物。
 # 用独立 custom target 而不是 POST_BUILD: POST_BUILD 只在 ArkMesh 重新链接时才跑,
 # 而 .so 是外部构建产物, 换新 .so 后 ArkMesh 不会重链 -> HAP 里还是旧库。
@@ -165,7 +157,6 @@ function(bundle_go_lib LIB_PATH)
 endfunction()
 
 if(OHOS_ARCH STREQUAL "arm64-v8a")
-    bundle_go_lib("${CMAKE_CURRENT_SOURCE_DIR}/third_party/go/${OHOS_ARCH}/libgohello.so")
-    # Route B: ArkMesh 的 Go 核心 (tailscale: control/wgengine/netstack/DERP/MagicDNS)
+    # ArkMesh 的 Go 核心 (tailscale: control/wgengine/netstack/DERP/MagicDNS)
     bundle_go_lib("${CMAKE_CURRENT_SOURCE_DIR}/third_party/go/${OHOS_ARCH}/libarkmesh_core.so")
 endif()

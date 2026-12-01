@@ -1,3 +1,4 @@
+// 生产路径使用的 Go 核心类型契约。
 declare namespace ArkMeshNative {
   export function coreSelfTest(): Promise<string>
 
@@ -7,6 +8,9 @@ declare namespace ArkMeshNative {
 
   export function coreControlUp(controlURL: string, authKey: string, hostname: string,
     stateDir: string, exitNode: string): string
+
+  export function coreControlUpWithTun(controlURL: string, authKey: string, hostname: string,
+    stateDir: string, exitNode: string, fd: number, mtu: number): string
 
   export function coreControlStatus(): string
 
