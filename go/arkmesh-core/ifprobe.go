@@ -1,6 +1,5 @@
 package main
 
-
 /*
 #include <ifaddrs.h>
 #include <errno.h>

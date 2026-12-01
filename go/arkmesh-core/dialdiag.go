@@ -86,7 +86,7 @@ func rawHTTPHead(ip, sni, port, method, path string, hdr [][2]string) string {
 		"tcp", net.JoinHostPort(ip, port), &tls.Config{
 			ServerName: sni,
 			// controlhttp 就是这么关 HTTP/2 的: 101 升级只在 HTTP/1.1 上有意义
-			NextProtos: []string{},
+			NextProtos:         []string{},
 			InsecureSkipVerify: true,
 		})
 	if err != nil {

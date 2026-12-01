@@ -114,7 +114,6 @@ func coreLog(format string, args ...any) {
 	ctlMu.Unlock()
 }
 
-//
 func controlUp(controlURL, authKey, hostname, stateDir, exitNode string) error {
 	if exitNode != "" {
 		if _, err := netip.ParseAddr(exitNode); err != nil {
@@ -229,8 +228,6 @@ func bringUp(srv *tsnet.Server, exitNode string) {
 	ctlMu.Unlock()
 }
 
-//
-//
 func applyExitNode(srv *tsnet.Server, ip string) error {
 	addr, err := netip.ParseAddr(ip)
 	if err != nil {
@@ -271,9 +268,6 @@ func firstV4(addrs []netip.Addr) (netip.Addr, bool) {
 	return netip.Addr{}, false
 }
 
-//
-//
-//
 func controlAttachTun(fd, mtu int) error {
 	if fd < 0 {
 		return fmt.Errorf("无效的 VPN fd=%d", fd)
@@ -447,7 +441,6 @@ func pingType(typ string) tailcfg.PingType {
 }
 
 // pingOne 向单个 peer 发一次隧道内 ping。
-//
 func pingOne(srv *tsnet.Server, ip netip.Addr, pt tailcfg.PingType, timeout time.Duration) pingOutcome {
 	out := pingOutcome{Target: ip.String(), Type: string(pt)}
 
@@ -485,7 +478,6 @@ func pingOne(srv *tsnet.Server, ip netip.Addr, pt tailcfg.PingType, timeout time
 	return out
 }
 
-//
 func controlPingPeers(typ string) error {
 	pt := pingType(typ)
 
@@ -609,8 +601,6 @@ func recordPing(out pingOutcome) {
 	ctlMu.Unlock()
 }
 
-//
-//
 func controlDnsProbe(name string, timeout time.Duration) string {
 	ctlMu.Lock()
 	tun := ctlTun
