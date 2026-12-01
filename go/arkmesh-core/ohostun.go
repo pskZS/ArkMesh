@@ -19,13 +19,10 @@ import (
 const (
 	diagDNSPort = 53999
 	// magicDNSAddr 是 tailscale 的 MagicDNS 解析器地址(quad-100)。
-	magicDNSAddr = "100.100.100.100"
+	magicDNSAddr      = "100.100.100.100"
 	probePollInterval = 100 * time.Millisecond
 )
 
-//
-//
-//
 type ohosTun struct {
 	file   *os.File
 	name   string
@@ -60,7 +57,6 @@ type dnsProbeResult struct {
 	Err   string   // 非空表示这条结果本身有问题(如应答过短)
 }
 
-//
 func newOHOSTun(fd int, name string, mtu int) (*ohosTun, error) {
 	if fd < 0 {
 		return nil, errors.New("无效的 VPN fd")
@@ -144,7 +140,6 @@ func isTimeoutErr(err error) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
-//
 func (t *ohosTun) Write(bufs [][]byte, offset int) (int, error) {
 	if offset == -1 {
 		_ = t.Close()
@@ -269,7 +264,6 @@ func (t *ohosTun) captureProbeReply(pkt []byte) {
 	}
 }
 
-//
 func (t *ohosTun) runDNSProbe(srcIP netip.Addr, name string, timeout time.Duration) dnsProbeResult {
 	pkt, err := buildDNSQuery(srcIP, name)
 	if err != nil {
